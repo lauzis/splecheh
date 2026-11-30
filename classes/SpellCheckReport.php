@@ -45,7 +45,7 @@ class Splecheh_SpellCheckReport {
 				wp_update_post(
 					[
 						'ID'           => $post_id,
-						'post_content' => $collapsed['content'],
+						'post_content' => wp_slash( $collapsed['content'] ),
 					]
 				);
 				Splecheh_Logs::addAutoApplyLog(
@@ -385,11 +385,12 @@ class Splecheh_SpellCheckReport {
 			];
 		}
 
-		if ( ! empty( $applied ) ) {
+		// A pair can map a word onto itself ("pdf" -> "PDF" on "PDF"): nothing to save.
+		if ( ! empty( $applied ) && $content !== $post->post_content ) {
 			wp_update_post(
 				[
 					'ID'           => $post->ID,
-					'post_content' => $content,
+					'post_content' => wp_slash( $content ),
 				]
 			);
 

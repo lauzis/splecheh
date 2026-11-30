@@ -1089,7 +1089,7 @@ function splecheh_ajax_fix_word(): void {
 		wp_update_post(
 			[
 				'ID'           => $post_id,
-				'post_content' => $content,
+				'post_content' => wp_slash( $content ),
 			]
 		);
 
@@ -1184,7 +1184,7 @@ function splecheh_ajax_fix_everywhere(): void {
 		wp_update_post(
 			[
 				'ID'           => $post_id,
-				'post_content' => $content,
+				'post_content' => wp_slash( $content ),
 			]
 		);
 		Splecheh_SpellCheckReport::update_report( $post_id, $report );
@@ -1773,7 +1773,7 @@ function splecheh_ajax_interpunction_fix(): void {
 		wp_update_post(
 			[
 				'ID'           => $post_id,
-				'post_content' => $content,
+				'post_content' => wp_slash( $content ),
 			]
 		);
 
