@@ -231,6 +231,25 @@ class Splecheh_InterpunctionCron {
 	}
 
 	/**
+	 * Posts the background check would take next (never checked, or outdated;
+	 * with a clean Spell Check when that is required), oldest first.
+	 *
+	 * @return int[]
+	 */
+	public static function next_posts( int $limit ): array {
+		$types = splecheh_get_enabled_post_types();
+		return empty( $types ) ? [] : self::query_posts_needing_check( $types, $limit );
+	}
+
+	/**
+	 * How many posts still need an interpunction check.
+	 */
+	public static function pending_count(): int {
+		$types = splecheh_get_enabled_post_types();
+		return empty( $types ) ? 0 : self::count_posts_needing_check( $types );
+	}
+
+	/**
 	 * Returns the stored background task summary.
 	 *
 	 * @return array{last_run: string|null, issues_found: int, posts_pending: int}

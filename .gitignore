@@ -6,3 +6,6 @@
 .phpunit.result.cache
 tools/.run/
 logs/
+
+# MCP server dependencies.
+/mcp/node_modules/

@@ -242,6 +242,71 @@ sudo apt-get install aspell-<language-code>
 
 For example, `sudo apt-get install aspell-lv` installs the Latvian dictionary. Available packages vary by OS; on Debian/Ubuntu, search with `apt-cache search aspell-`.
 
+## REST API and MCP server
+Everything the admin screens do is also under `/wp-json/splecheh/v1/`, for scripts and AI agents, and `mcp/` holds an MCP server that exposes it as tools for Claude Code, Claude Desktop or any other MCP client. The admin **Help** page (Splecheh > Help > REST API and MCP Server) has the same guide with this site's own URLs and paths filled in.
+
+### How it works
+- The MCP server is a small Node program. It does not run on the website: the AI client starts it on the computer the agent works on and talks to it over stdio.
+- The agent never logs in. The MCP server does, on its behalf: every tool call becomes a REST request signed with a WordPress username and **Application Password** from its config file.
+- WordPress treats those requests like that user working in the admin: the same capability checks, the same code as the buttons (`Splecheh_Actions` is shared by the admin-ajax handlers and the REST routes), revisions under that user's name, the usual Splecheh logs. Revoking the Application Password switches the agent off.
+
+### Which user and role
+Use a **separate user** for the agent (e.g. `splecheh-bot`), so its edits are recognisable in revisions and it can be switched off on its own.
+
+| Role | What the agent can do |
+|---|---|
+| **Editor (recommended)** | Everything except running a background batch: list and read posts, run both checks, fix and ignore issues on any post, edit the ignore / auto-apply / term lists, take and submit interpunction tasks. |
+| Administrator | Also "Run now" of a background batch. Only needed for that: an administrator's Application Password can change anything on the site through the REST API. |
+| Author / Contributor | Not suitable: only their own posts. |
+
+Routes check `edit_posts` to look and to edit the lists, `edit_post` for the post they act on, and `manage_options` for a background batch. Fixes are written into published posts at once, like the Fix button; submitted interpunction results never change a post on their own.
+
+### Setup
+1. Create the user with the Editor role (Users > Add New).
+2. In its profile, under **Application Passwords**, add one (e.g. "Splecheh MCP") and copy it — it is shown once. Application Passwords need HTTPS (or environment type `local`); a security or 2FA plugin may have switched them off.
+3. On the agent's computer (Node 18+): `cd mcp && npm install`.
+4. Put the login in a file only you can read:
+   ```bash
+   mkdir -p ~/.config/splecheh-mcp
+   echo '{"url": "https://example.com", "username": "splecheh-bot", "password": "xxxx xxxx xxxx xxxx xxxx xxxx"}' > ~/.config/splecheh-mcp/example.com.json
+   chmod 600 ~/.config/splecheh-mcp/example.com.json
+   ```
+   `SPLECHEH_URL`, `SPLECHEH_USERNAME` and `SPLECHEH_APP_PASSWORD` work instead of the file. Keep the password out of git.
+5. Register it (Claude Code; other clients take the same command and variable):
+   ```bash
+   claude mcp add splecheh -e SPLECHEH_CONFIG=~/.config/splecheh-mcp/example.com.json -- node /path/to/splecheh/mcp/server.js
+   ```
+   One server per site (`splecheh-live`, `splecheh-local`, …), each with its own config file.
+6. Ask the agent for the Splecheh status. `HTTP 401`: wrong username or password. `HTTP 403`: the role may not do that.
+
+### Tools
+`splecheh_status`, `list_posts`, `get_post`, `run_check`, `fix_issues`, `ignore_issues`, `mark_complete`, `get_list`, `add_to_list`, `remove_from_list`, `run_background_batch`, `get_next_interpunction_task`, `submit_interpunction_task`.
+
+### Letting an agent do the Interpunction Check
+Instead of the site calling the configured LLM, the agent can check posts itself (Interpunction Check must be enabled; the Type setting does not matter):
+1. `get_next_interpunction_task` hands out the next post from the background task's queue (never checked or outdated, with a clean Spell Check when that is required), or a named post, as numbered sentences with instructions and a token. The post is reserved for that agent for 30 minutes.
+2. `submit_interpunction_task` sends back only the sentences that need a fix (`index`, the whole corrected `fixed` sentence, `explanation`); an empty list means the post is fine.
+3. Splecheh saves it as the post's report (provider `agent`, the model the agent names). The post is not changed: the issues wait on the Interpunction Details page, or for `fix_issues`.
+4. An answer to a post edited after the task was handed out is refused (409), so a fix is never matched to the wrong sentence.
+
+### REST routes
+| Route | What it does |
+|---|---|
+| `GET /status` | Settings, totals and the background tasks |
+| `GET /posts?check=&status=&search=&post_type=&per_page=&page=` | Posts with their check state; `status` is `issues` (default, most issues first), `clean`, `checked`, `unchecked` or `any` |
+| `GET /posts/{id}` | The post's issues for both checks, each with its `index` |
+| `POST /posts/{id}/{check}/run` | Runs the check now (`check` is `spellcheck` or `interpunction`) |
+| `POST /posts/{id}/{check}/fix` | `{"items": [{"index": 0, "replacement": "…"}]}` (spellcheck) or `[{"index": 0, "fixed": "…"}]` (interpunction); left out, the suggestion is used. `"everywhere": true` is "Fix everywhere" |
+| `POST /posts/{id}/{check}/ignore` | `{"indices": [0, 2]}`; spellcheck also takes `"scope": "language"` ("Ignore always") |
+| `POST /posts/{id}/{check}/complete` | "Mark complete" |
+| `GET /lists/{ignore\|auto-apply\|terms}?language=` | A list, per language |
+| `POST /lists/{list}/add`, `/remove` | `{"language": "lv", "word": "…"}` (+ `"replacement"` for auto-apply, `"term"` for terms) |
+| `POST /background/{check}/run` | One background batch now (administrators) |
+| `GET /interpunction/next?post_id=` | The next post waiting for an interpunction check, for an agent to check itself |
+| `POST /posts/{id}/interpunction/submit` | The agent's answer: `{"token": "…", "changes": [{"index": 1, "fixed": "…", "explanation": "…"}], "model": "…"}` |
+
+Issue indexes point into the saved report, and a run replaces the report: read the post again after a run before fixing. `mcp/` is a development tool: leave it out of release builds.
+
 ## Support
 This is a free, open-source plugin. Support is limited and provided on a best-effort basis.
 
@@ -255,7 +320,11 @@ Run `composer install` to pull in dev dependencies (PHPUnit), then `composer tes
 ## Change log
 Only the most recent release is listed here — see [CHANGELOG.md](CHANGELOG.md) for the full history.
 
-### --- 0.30.2 ---
-- Fixed a **false "The spell-check library is missing" notice** on sites where another plugin (WPML here) loads a Composer 1 `ClassLoader` first. The check asked `Composer\InstalledVersions`, which every plugin shares; with that old loader in front it only sees the first plugin's packages, so splecheh's bundled `tigitz/php-spellchecker` looked absent although it was installed and working. It now checks that the library's class can be loaded instead.
+### --- 0.31.0 ---
+- Added a **REST API** under `/wp-json/splecheh/v1/` with everything the admin screens do: `GET /status` (settings, totals, background tasks), `GET /posts` (posts by check state: `check`, `status` = issues/clean/checked/unchecked/any, `search`, `post_type`, paging), `GET /posts/{id}` (both checks' issues with their report index), `POST /posts/{id}/{spellcheck|interpunction}/run|fix|ignore|complete`, the ignore, auto-apply and term lists under `/lists/{ignore|auto-apply|terms}` (read, `add`, `remove`), and `POST /background/{check}/run`. It authenticates like any REST request (an Application Password from a script) and checks the admin screens' capabilities: `edit_posts` to look and to edit the lists, `edit_post` for the post a route acts on, `manage_options` for a background batch. `Splecheh_RestController` (`classes/RestController.php`).
+- The Details pages' Fix, Fix everywhere and Ignore actions moved out of their admin-ajax handlers into **`Splecheh_Actions`** (`classes/Actions.php`), which returns the result or a `WP_Error` instead of answering the request. The handlers in `splecheh.php` now only read the request and send the answer (`splecheh_ajax_send()`), and the REST routes call the same methods, so a fix made through the API is exactly the fix a click makes. The buttons answer as before.
+- Added an **MCP server** in `mcp/` (`server.js`, Node) that wraps the REST API as tools for an AI client: `splecheh_status`, `list_posts`, `get_post`, `run_check`, `fix_issues`, `ignore_issues`, `mark_complete`, `get_list`, `add_to_list`, `remove_from_list`, `run_background_batch`. A fix left without a replacement takes the report's own suggestion. It is a development tool: leave `mcp/` out of release builds.
+- **An agent can do the Interpunction Check itself**, instead of the configured LLM command: `GET /interpunction/next` hands out the next post from the background task's queue (or `?post_id=`) as numbered sentences with instructions and a token, and keeps it from other agents for 30 minutes; `POST /posts/{id}/interpunction/submit` takes back only the sentences that need a fix (`changes: [{index, fixed, explanation}]`) and saves the report as a run would (provider `agent`, the model the agent names), via the new `Splecheh_InterpunctionReport::save_external()`. The post itself is not changed: the fixes wait for review like any others. The token is a hash of the post's sentences, so an answer to a post edited in the meantime is refused (409) instead of being matched to the wrong sentences. MCP tools `get_next_interpunction_task` and `submit_interpunction_task`; `Splecheh_InterpunctionCron::next_posts()` and `pending_count()` expose the queue.
+- The admin **Help page** has a new section, "REST API and MCP Server" (`templates/help.php`): how the MCP server and its login work, which user and role to give the agent (a separate Editor; Administrator only for background batches, since its Application Password can change anything), step-by-step setup with this site's own URL and paths filled in, the tools, the agent Interpunction Check, and the routes. The README carries the same guide. The MCP server now also expands a `~` in `SPLECHEH_CONFIG`, which a client's JSON config passes on literally.
 
 > This project is maintained with the assistance of [Claude Code](https://claude.ai/code) and [CodeRabbit](https://coderabbit.ai).
