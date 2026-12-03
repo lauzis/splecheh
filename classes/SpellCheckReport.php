@@ -198,6 +198,33 @@ class Splecheh_SpellCheckReport {
 	}
 
 	/**
+	 * mask_non_prose(), plus what a word replacement must not touch even in the
+	 * text: <script>/<style> blocks, and web addresses, domains and file names
+	 * written out in prose ("www.minetest.net", "minetest.net/downloads",
+	 * "lapa.pdf"). Same length as $content, non-prose bytes set to NUL.
+	 */
+	private static function mask_for_replacement( string $content ): string {
+		$content  = self::mask_non_prose( $content );
+		$patterns = [
+			'#<(script|style)\b[^>]*>.*?</\1>#is',
+			'#\S*(?:://|\bwww\.)\S*#iu',
+			'#[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*\.(?:com|net|org|lv|eu|de|ru|uk|io|info|app|dev|gov|edu|pdf|jpe?g|png|gif|webp|svg|zip|docx?|xlsx?|html?|php)\b\S*#iu',
+		];
+
+		foreach ( $patterns as $pattern ) {
+			$content = (string) preg_replace_callback(
+				$pattern,
+				static function ( array $match ): string {
+					return str_repeat( "\x00", strlen( $match[0] ) );
+				},
+				$content
+			);
+		}
+
+		return $content;
+	}
+
+	/**
 	 * Builds a readable, tag-free excerpt around a whitespace run, keeping the run
 	 * itself intact so the Details page can show what is actually there.
 	 */
@@ -792,13 +819,55 @@ class Splecheh_SpellCheckReport {
 	 * Replaces every whole-word, case-insensitive occurrence of $word in $content
 	 * with $replacement. Used by the auto-apply list, which fixes a word everywhere
 	 * it appears in the post rather than a single occurrence.
+	 *
+	 * An occurrence that already sits inside the replacement text, spelled exactly
+	 * as the replacement spells it, is left alone. Without that, a replacement that
+	 * contains its own word ("minetest" -> "Luanti (Minetest)") wrapped itself
+	 * again on every spell check run, since the word it leaves behind is flagged
+	 * again: "Luanti (Luanti (Luanti (Minetest)))". Matching the replacement by
+	 * exact case keeps case-only pairs ("pdf" -> "PDF") fixing "pdf".
+	 *
+	 * Only visible prose is changed: tags and their attributes (link and image
+	 * addresses), HTML comments (block delimiters and their JSON data), shortcodes,
+	 * <pre>/<code>/<script>/<style> blocks, and addresses or file names written in
+	 * the text are left alone (see mask_for_replacement()). Before that, "lego" ->
+	 * "LEGO" rewrote store links (/store/lego-batman -> /store/LEGO-batman) and
+	 * "lidz" -> "līdz" the slugs of internal links.
 	 */
 	public static function replace_all_occurrences( string $content, string $word, string $replacement ): string {
 		if ( $word === '' ) {
 			return $content;
 		}
+
+		// Byte ranges of the replacement text already in the content.
+		$done = [];
+		if ( $replacement !== '' && preg_match_all( '/' . preg_quote( $replacement, '/' ) . '/u', $content, $found, PREG_OFFSET_CAPTURE ) ) {
+			foreach ( $found[0] as [ $text, $offset ] ) {
+				$done[] = [ $offset, $offset + strlen( $text ) ];
+			}
+		}
+
+		$masked  = self::mask_for_replacement( $content );
 		$pattern = '/\b' . preg_quote( $word, '/' ) . '\b/ui';
-		$result  = preg_replace( $pattern, $replacement, $content );
+		$result  = preg_replace_callback(
+			$pattern,
+			static function ( array $m ) use ( $done, $replacement, $masked ): string {
+				[ $text, $offset ] = $m[0];
+				if ( strpos( substr( $masked, $offset, strlen( $text ) ), "\x00" ) !== false ) {
+					return $text; // In markup, a link or block data: not prose.
+				}
+				foreach ( $done as [ $start, $end ] ) {
+					if ( $offset >= $start && $offset + strlen( $text ) <= $end ) {
+						return $text;
+					}
+				}
+				return $replacement;
+			},
+			$content,
+			-1,
+			$count,
+			PREG_OFFSET_CAPTURE
+		);
 		return $result !== null ? $result : $content;
 	}
 
