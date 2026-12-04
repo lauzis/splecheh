@@ -3,7 +3,7 @@
  * Plugin Name: Splecheh - WordPress spellcheck plugin
  * Plugin URI:  https://github.com/lauzis/splecheh
  * Description: Run spell check on all articles and post types to find spelling errors.
- * Version:     0.32.1
+ * Version:     0.33.0
  * Author:      Aivars Lauzis
  * Text Domain: splecheh
  * License:     MIT
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SPLECHEH_VERSION', '0.32.1' );
+define( 'SPLECHEH_VERSION', '0.33.0' );
 define( 'SPLECHEH_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SPLECHEH_PLUGIN_FILE', __FILE__ );
 
@@ -41,6 +41,7 @@ require_once SPLECHEH_DIR . 'classes/Logs.php';
 require_once SPLECHEH_DIR . 'classes/Notification.php';
 require_once SPLECHEH_DIR . 'classes/NotificationManager.php';
 require_once SPLECHEH_DIR . 'classes/IgnoreList.php';
+require_once SPLECHEH_DIR . 'classes/McpDownload.php';
 require_once SPLECHEH_DIR . 'classes/AutoApplyList.php';
 require_once SPLECHEH_DIR . 'classes/ContentSplitter.php';
 require_once SPLECHEH_DIR . 'classes/SpellCheckReport.php';
@@ -121,6 +122,7 @@ add_action( 'admin_enqueue_scripts', 'splecheh_enqueue_interpunction_details_ass
 add_action( 'admin_enqueue_scripts', 'splecheh_enqueue_settings_assets' );
 add_action( 'admin_enqueue_scripts', 'splecheh_enqueue_split_test_assets' );
 add_action( 'wp_ajax_splecheh_run', 'splecheh_ajax_run_spellcheck' );
+add_action( 'admin_post_' . Splecheh_McpDownload::ACTION, [ 'Splecheh_McpDownload', 'handle' ] );
 add_action( 'wp_ajax_splecheh_bulk_run', 'splecheh_ajax_bulk_run' );
 add_action( 'wp_ajax_splecheh_run_now', 'splecheh_ajax_run_now' );
 add_action( 'wp_ajax_splecheh_interpunction_run_now', 'splecheh_ajax_interpunction_run_now' );

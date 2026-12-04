@@ -68,7 +68,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	</p>
 	<ul style="list-style:disc;padding-left:1.5em;">
 		<li><?php esc_html_e( 'Ignore List — words and phrases that are correct. A word (e.g. "gimp") is never flagged. A phrase (e.g. "Steam Deck") stops its words being flagged where the whole phrase is in the sentence; "Deck" on its own is still flagged. Add with "Ignore always" on the Details page, or on the Ignore List page.', 'splecheh' ); ?></li>
-		<li><?php esc_html_e( 'Auto-Apply List — a misspelled word and its replacement; every check fixes it in the post automatically and notes it in the auto-apply log. Add with "Fix everywhere" on the Details page, or on the Auto-Apply List page. Only the visible text is changed: link and image addresses, other HTML attributes, block settings, shortcodes, code and addresses written in the text are left alone. Choose pairs with care — a wrong pair changes every post of the language.', 'splecheh' ); ?></li>
+		<li><?php esc_html_e( 'Auto-Apply List — a misspelled word and its replacement; every check fixes it in the post automatically and notes it in the auto-apply log. Add with "Fix everywhere" on the Details page, or on the Auto-Apply List page. Only the visible text is changed: link and image addresses, other HTML attributes, block settings, shortcodes, code and addresses written in the text are left alone. Capitals are kept: with "leog → lego", "Leog" becomes "Lego" and "LEOG" becomes "LEGO"; a replacement written with its own capitals ("LEGO", "PDF") is used exactly as written. Choose pairs with care — a wrong pair changes every post of the language.', 'splecheh' ); ?></li>
 	</ul>
 
 	<h3 id="double-spaces"><?php esc_html_e( 'Double Spaces', 'splecheh' ); ?></h3>
@@ -163,8 +163,7 @@ ollama pull qwen2.5:7b</pre>
 	<?php
 	$splecheh_pre    = 'background:#1e1e1e;color:#d4d4d4;padding:1em;border-radius:4px;font-size:13px;overflow:auto;';
 	$splecheh_rest   = rest_url( 'splecheh/v1' );
-	$splecheh_mcp_js = SPLECHEH_DIR . 'mcp/server.js';
-	$splecheh_cfg    = '~/.config/splecheh-mcp/' . sanitize_file_name( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ) . '.json';
+	$splecheh_cfg    = '~/.config/splecheh-mcp/' . Splecheh_McpDownload::config_name();
 	?>
 	<h2 id="rest-api-and-mcp"><?php esc_html_e( 'REST API and MCP Server', 'splecheh' ); ?></h2>
 
@@ -227,28 +226,31 @@ ollama pull qwen2.5:7b</pre>
 			<?php esc_html_e( 'Edit that user\'s profile and, under "Application Passwords", add one named e.g. "Splecheh MCP". Copy the password: WordPress shows it only once. Application Passwords only work over HTTPS (or on a site whose environment type is "local"), and a security or two-factor plugin may have switched them off — allow them for this user if the section is missing.', 'splecheh' ); ?>
 		</li>
 		<li>
-			<?php esc_html_e( 'On the computer the agent runs on, install the MCP server\'s dependencies once (Node 18 or newer). Any copy of the plugin on that computer will do; adjust the paths below if yours is elsewhere.', 'splecheh' ); ?>
-			<pre style="<?php echo esc_attr( $splecheh_pre ); ?>">cd <?php echo esc_html( dirname( $splecheh_mcp_js ) ); ?> &amp;&amp; npm install</pre>
+			<?php esc_html_e( 'Download the MCP server to the computer the agent runs on and unzip it, for example into your home folder. The zip holds the server, a README with these steps, and a config template with this site\'s address already filled in (never a password).', 'splecheh' ); ?>
+			<p><a class="button button-primary" href="<?php echo esc_url( Splecheh_McpDownload::url() ); ?>"><?php esc_html_e( 'Download MCP server', 'splecheh' ); ?></a></p>
+			<?php esc_html_e( 'Then install its dependencies once (Node 18 or newer):', 'splecheh' ); ?>
+			<pre style="<?php echo esc_attr( $splecheh_pre ); ?>">cd ~/splecheh-mcp &amp;&amp; npm install</pre>
+			<?php esc_html_e( 'The mcp/ folder of any copy of the plugin works the same way, if you have one on that computer.', 'splecheh' ); ?>
 		</li>
 		<li>
-			<?php esc_html_e( 'Write the login into a config file only you can read:', 'splecheh' ); ?>
+			<?php esc_html_e( 'Copy the config template to a place only you can read, then fill in the user\'s login as "username" and the Application Password as "password":', 'splecheh' ); ?>
 			<pre style="<?php echo esc_attr( $splecheh_pre ); ?>">mkdir -p ~/.config/splecheh-mcp
-cat &gt; <?php echo esc_html( $splecheh_cfg ); ?> &lt;&lt;'JSON'
-{"url": "<?php echo esc_html( home_url() ); ?>", "username": "splecheh-bot", "password": "xxxx xxxx xxxx xxxx xxxx xxxx"}
-JSON
+cp ~/splecheh-mcp/<?php echo esc_html( Splecheh_McpDownload::config_name() ); ?>.example <?php echo esc_html( $splecheh_cfg ); ?>
+
 chmod 600 <?php echo esc_html( $splecheh_cfg ); ?></pre>
+			<pre style="<?php echo esc_attr( $splecheh_pre ); ?>"><?php echo esc_html( '{"url": "' . home_url() . '", "username": "splecheh-bot", "password": "xxxx xxxx xxxx xxxx xxxx xxxx"}' ); ?></pre>
 			<?php esc_html_e( 'Instead of a file, the environment variables SPLECHEH_URL, SPLECHEH_USERNAME and SPLECHEH_APP_PASSWORD work too. Keep the password out of git and out of shared settings files.', 'splecheh' ); ?>
 		</li>
 		<li>
 			<?php esc_html_e( 'Register the server with the AI client. For Claude Code:', 'splecheh' ); ?>
-			<pre style="<?php echo esc_attr( $splecheh_pre ); ?>">claude mcp add splecheh -e SPLECHEH_CONFIG=<?php echo esc_html( $splecheh_cfg ); ?> -- node <?php echo esc_html( $splecheh_mcp_js ); ?></pre>
+			<pre style="<?php echo esc_attr( $splecheh_pre ); ?>">claude mcp add splecheh -e SPLECHEH_CONFIG=<?php echo esc_html( $splecheh_cfg ); ?> -- node ~/splecheh-mcp/server.js</pre>
 			<?php esc_html_e( 'Other MCP clients take the same command and environment variable in their own config (command "node", argument the path to server.js). For several sites, register one server per site, each with its own config file and name (e.g. splecheh-live and splecheh-local).', 'splecheh' ); ?>
 		</li>
 		<li>
 			<?php esc_html_e( 'Check it: ask the agent for the Splecheh status. It should answer with this site\'s settings and issue totals. "HTTP 401" means the username or password is wrong; "HTTP 403" means the user\'s role is not allowed to do that.', 'splecheh' ); ?>
 		</li>
 		<li>
-			<?php esc_html_e( 'After updating the plugin, restart the MCP server in the AI client (Claude Code: /mcp, then reconnect) so the agent sees the new tools; run npm install again if mcp/package.json changed.', 'splecheh' ); ?>
+			<?php esc_html_e( 'After updating the plugin, download the server again (unzip over the old folder), run npm install, and restart it in the AI client (Claude Code: /mcp, then reconnect) so the agent sees the new tools.', 'splecheh' ); ?>
 		</li>
 	</ol>
 

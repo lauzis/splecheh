@@ -203,6 +203,31 @@ class Splecheh_SpellCheckReport {
 	 * written out in prose ("www.minetest.net", "minetest.net/downloads",
 	 * "lapa.pdf"). Same length as $content, non-prose bytes set to NUL.
 	 */
+	/**
+	 * The replacement in the capitalisation of the text it replaces, for a matching
+	 * that ignores case. Only an all-lowercase replacement is changed: one with its
+	 * own capitals (LEGO, PDF, iPhone) is a deliberate spelling and is kept as is.
+	 * "Leog" -> "Lego" (first letter), "LEOG" -> "LEGO" (all capitals, two or more
+	 * letters), "leog" -> "lego".
+	 */
+	public static function match_case( string $found, string $replacement ): string {
+		if ( $replacement === '' || mb_strtolower( $replacement ) !== $replacement ) {
+			return $replacement;
+		}
+		$letters = preg_replace( '/[^\p{L}]/u', '', $found ) ?? '';
+		if ( $letters === '' || mb_strtolower( $letters ) === $letters ) {
+			return $replacement;
+		}
+		if ( mb_strlen( $letters ) > 1 && mb_strtoupper( $letters ) === $letters ) {
+			return mb_strtoupper( $replacement );
+		}
+		$first = mb_substr( $found, 0, 1 );
+		if ( mb_strtoupper( $first ) === $first && mb_strtolower( $first ) !== $first ) {
+			return mb_strtoupper( mb_substr( $replacement, 0, 1 ) ) . mb_substr( $replacement, 1 );
+		}
+		return $replacement;
+	}
+
 	private static function mask_for_replacement( string $content ): string {
 		$content  = self::mask_non_prose( $content );
 		$patterns = [
@@ -833,13 +858,19 @@ class Splecheh_SpellCheckReport {
 	 * "lidz" -> "līdz" the slugs of internal links.
 	 */
 	public static function replace_all_occurrences( string $content, string $word, string $replacement ): string {
+		// Matching ignores case, so the found word's capitals are carried over to an
+		// all-lowercase replacement: "Leog" -> "Lego", "LEOG" -> "LEGO" (match_case()).
 		if ( $word === '' ) {
 			return $content;
 		}
 
-		// Byte ranges of the replacement text already in the content.
-		$done = [];
-		if ( $replacement !== '' && preg_match_all( '/' . preg_quote( $replacement, '/' ) . '/u', $content, $found, PREG_OFFSET_CAPTURE ) ) {
+		// Byte ranges of the replacement text already in the content. An all-lowercase
+		// replacement is written in the case of each match (match_case()), so it is
+		// looked for in any case; one with its own capitals (pdf -> PDF) only exactly,
+		// or "pdf" would count as already fixed.
+		$done      = [];
+		$lowercase = mb_strtolower( $replacement ) === $replacement;
+		if ( $replacement !== '' && preg_match_all( '/' . preg_quote( $replacement, '/' ) . '/u' . ( $lowercase ? 'i' : '' ), $content, $found, PREG_OFFSET_CAPTURE ) ) {
 			foreach ( $found[0] as [ $text, $offset ] ) {
 				$done[] = [ $offset, $offset + strlen( $text ) ];
 			}
@@ -859,7 +890,7 @@ class Splecheh_SpellCheckReport {
 						return $text;
 					}
 				}
-				return $replacement;
+				return self::match_case( $text, $replacement );
 			},
 			$content,
 			-1,
