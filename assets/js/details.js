@@ -45,6 +45,19 @@
 			}
 			var input = row.querySelector('.splecheh-replacement');
 			if (input) input.disabled = true;
+
+			// A fixed or ignored issue is done: fade the row out and drop it, so the
+			// table only lists what is still open. Its controls are disabled above,
+			// so nothing can be clicked while it fades.
+			row.style.transition = 'opacity 0.3s';
+			row.style.opacity = '0';
+			setTimeout(function () {
+				var tbody = row.parentNode;
+				row.remove();
+				if (tbody && !tbody.querySelector('tr')) {
+					tbody.innerHTML = '<tr><td colspan="7">' + splechehDetails.i18n.noIssues + '</td></tr>';
+				}
+			}, 300);
 		}
 
 		function post(action, params) {
