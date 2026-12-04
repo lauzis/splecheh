@@ -2,6 +2,9 @@
 
 Every release, newest first. The README repeats only the most recent entry.
 
+## --- 0.33.1 ---
+- **Fixed and ignored rows leave the Details table.** After a successful Fix, Fix everywhere, Ignore in post or Ignore always, `markRowResolved()` in `assets/js/details.js` (and the same function in `assets/js/interpunction-details.js`) used to leave the row in place with a "Resolved" badge, so a long list never got shorter while working through it. The row now fades out and is removed; when the last one goes, the table shows "No issues found". A row whose fix the server could not confirm (reported as unapplied, e.g. a word inside an address) stays, as before. Rows already resolved when the page is loaded are still listed.
+
 ## --- 0.33.0 ---
 - **Auto-apply keeps capitals.** Matching in `Splecheh_SpellCheckReport::replace_all_occurrences()` ignores case, but the replacement was always written exactly as stored, so with `lidz → līdz` a sentence starting "Lidz" got "līdz", and "Leog" became "lego". The new `match_case()` gives an all-lowercase replacement the found word's capitals: "Leog" → "Lego", "LEOG" → "LEGO". A replacement written with its own capitals (`LEGO`, `PDF`, `iPhone`) is still used exactly as stored, so case-only pairs like `pdf → PDF` keep working. Applies to every auto-apply run and to "Fix everywhere"; a single Fix still writes the replacement it is given.
 - The check that skips a match already inside its replacement now looks for an all-lowercase replacement in any case, since it can now be written capitalised ("Mt pro" for `mt → mt pro` is not wrapped again).
