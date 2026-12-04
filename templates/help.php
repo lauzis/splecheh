@@ -9,7 +9,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 	<h2><?php esc_html_e( 'Table of Contents', 'splecheh' ); ?></h2>
 	<ul style="list-style:disc;padding-left:1.5em;">
-		<li><a href="#spell-check"><?php esc_html_e( 'Spell Check', 'splecheh' ); ?></a></li>
+		<li>
+			<a href="#spell-check"><?php esc_html_e( 'Spell Check', 'splecheh' ); ?></a>
+			<ul style="list-style:circle;padding-left:1.5em;">
+				<li><a href="#spell-check-settings"><?php esc_html_e( 'Settings', 'splecheh' ); ?></a></li>
+				<li><a href="#ignore-and-auto-apply-lists"><?php esc_html_e( 'Ignore List and Auto-Apply List', 'splecheh' ); ?></a></li>
+				<li><a href="#double-spaces"><?php esc_html_e( 'Double Spaces', 'splecheh' ); ?></a></li>
+			</ul>
+		</li>
 		<li><a href="#spell-check-vs-interpunction-check"><?php esc_html_e( 'Spell Check vs Interpunction Check', 'splecheh' ); ?></a></li>
 		<li>
 			<a href="#interpunction-check"><?php esc_html_e( 'Interpunction Check', 'splecheh' ); ?></a>
@@ -40,6 +47,31 @@ if ( ! defined( 'ABSPATH' ) ) {
 	</ul>
 
 	<h2 id="spell-check"><?php esc_html_e( 'Spell Check', 'splecheh' ); ?></h2>
+
+	<p>
+		<?php esc_html_e( 'Spell Check runs Aspell over the text of each post, in the post\'s own language when Polylang or WPML is used. The Spell Check page lists every post with its state; the Details page of a post lists its issues, where each can be fixed (in this post, or everywhere in the language), ignored (in this post, or always in the language), or the whole post marked complete.', 'splecheh' ); ?>
+	</p>
+
+	<h3 id="spell-check-settings"><?php esc_html_e( 'Settings', 'splecheh' ); ?></h3>
+	<ul style="list-style:disc;padding-left:1.5em;">
+		<li><?php esc_html_e( 'Post Types to Spellcheck — which post types are checked (Posts and Pages by default).', 'splecheh' ); ?></li>
+		<li><?php esc_html_e( 'Spell Check Language — used when a post\'s language can\'t be resolved (no Polylang or WPML); defaults to the site language.', 'splecheh' ); ?></li>
+		<li><?php esc_html_e( 'Ignore Shortcodes — on by default; shortcodes are left out of the check.', 'splecheh' ); ?></li>
+		<li><?php esc_html_e( 'Invalidate Spell Check on Plugin Version Change — a report made by another plugin version counts as outdated, so the background check goes over every post again after an update.', 'splecheh' ); ?></li>
+		<li><?php esc_html_e( 'Double Spaces — see below.', 'splecheh' ); ?></li>
+		<li><?php esc_html_e( 'Background Spell Check — checks posts that were never checked or are outdated, a batch at a time (default 50 posts every hour). "Run now" on the Spell Check page runs one batch at once. For a reliable schedule, set up a real cron job (below).', 'splecheh' ); ?></li>
+	</ul>
+
+	<h3 id="ignore-and-auto-apply-lists"><?php esc_html_e( 'Ignore List and Auto-Apply List', 'splecheh' ); ?></h3>
+	<p>
+		<?php esc_html_e( 'Both lists are kept per language and apply to every post in that language from its next check.', 'splecheh' ); ?>
+	</p>
+	<ul style="list-style:disc;padding-left:1.5em;">
+		<li><?php esc_html_e( 'Ignore List — words and phrases that are correct. A word (e.g. "gimp") is never flagged. A phrase (e.g. "Steam Deck") stops its words being flagged where the whole phrase is in the sentence; "Deck" on its own is still flagged. Add with "Ignore always" on the Details page, or on the Ignore List page.', 'splecheh' ); ?></li>
+		<li><?php esc_html_e( 'Auto-Apply List — a misspelled word and its replacement; every check fixes it in the post automatically and notes it in the auto-apply log. Add with "Fix everywhere" on the Details page, or on the Auto-Apply List page. Only the visible text is changed: link and image addresses, other HTML attributes, block settings, shortcodes, code and addresses written in the text are left alone. Choose pairs with care — a wrong pair changes every post of the language.', 'splecheh' ); ?></li>
+	</ul>
+
+	<h3 id="double-spaces"><?php esc_html_e( 'Double Spaces', 'splecheh' ); ?></h3>
 
 	<p>
 		<?php esc_html_e( 'Spell Check flags two kinds of issue, shown in the "Type" column on the Details page: "spelling" for a word Aspell does not recognise, and "whitespace" for a run of two or more spaces or tabs between two words.', 'splecheh' ); ?>
@@ -78,11 +110,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<li><?php esc_html_e( 'Enable Interpunction Check — shows the "Interpunction Check" page in the menu.', 'splecheh' ); ?></li>
 		<li><?php esc_html_e( 'Require Spell Check First — on by default; skips a post for Interpunction Check until its Spell Check is up to date with zero unresolved issues. Applying an interpunction fix re-runs Spell Check for that post automatically, so a fix never blocks the post by making its own Spell Check outdated — and a spelling error introduced by the fix is caught right away.', 'splecheh' ); ?></li>
 		<li><?php esc_html_e( 'Type — how the request is made: Commandline (local model/script), OpenAI, Claude, or Gemini.', 'splecheh' ); ?></li>
-		<li><?php esc_html_e( 'Commandline Command — shown only for the Commandline type.', 'splecheh' ); ?></li>
+		<li><?php esc_html_e( 'Commandline Command — shown only for the Commandline type; defaults to the bundled tools/llm-wrapper.php (see below).', 'splecheh' ); ?></li>
+		<li><?php esc_html_e( 'Local Model (via wrapper) — Commandline type only; picks a local Ollama model for the wrapper (see Running a Local Model).', 'splecheh' ); ?></li>
 		<li><?php esc_html_e( 'Endpoint — optional override of the default API URL; shown only for OpenAI/Claude/Gemini.', 'splecheh' ); ?></li>
 		<li><?php esc_html_e( 'Access Key — API token for OpenAI/Claude/Gemini; not needed for Commandline.', 'splecheh' ); ?></li>
 		<li><?php esc_html_e( 'Prompt — instruction sent to the LLM; use {language} as a placeholder for the post\'s language.', 'splecheh' ); ?></li>
+		<li><?php esc_html_e( 'Sentence Chunk Size — how many sentences are sent per LLM call (default 5; 0 sends the whole post in one call). Smaller chunks keep each call within the timeout.', 'splecheh' ); ?></li>
 		<li><?php esc_html_e( 'Command Timeout (seconds) — Commandline type only; how long one call may take before it is killed and reported as an error (default 60). Raise it if a chunk legitimately needs longer, but remember a browser-triggered Run Now is also bound by the server\'s own limits (PHP max_execution_time, PHP-FPM request_terminate_timeout, the web server\'s proxy/FastCGI read timeout). Lowering the Sentence Chunk Size is usually the better fix for timeouts.', 'splecheh' ); ?></li>
+		<li><?php esc_html_e( 'Background Interpunction Check — like Background Spell Check: checks posts never checked or outdated, a batch at a time (default 1 post every 10 minutes).', 'splecheh' ); ?></li>
 	</ul>
 
 	<h3 id="commandline-contract"><?php esc_html_e( 'Commandline Contract', 'splecheh' ); ?></h3>
@@ -211,6 +246,9 @@ chmod 600 <?php echo esc_html( $splecheh_cfg ); ?></pre>
 		</li>
 		<li>
 			<?php esc_html_e( 'Check it: ask the agent for the Splecheh status. It should answer with this site\'s settings and issue totals. "HTTP 401" means the username or password is wrong; "HTTP 403" means the user\'s role is not allowed to do that.', 'splecheh' ); ?>
+		</li>
+		<li>
+			<?php esc_html_e( 'After updating the plugin, restart the MCP server in the AI client (Claude Code: /mcp, then reconnect) so the agent sees the new tools; run npm install again if mcp/package.json changed.', 'splecheh' ); ?>
 		</li>
 	</ol>
 

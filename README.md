@@ -7,11 +7,14 @@ A WordPress plugin that runs spell checks across all articles and post types to 
 Editors and content managers who need to maintain writing quality across a WordPress site without reviewing each post individually.
 
 ## What it does
-- Scans all posts and custom post types for spelling errors.
+- Scans all posts and custom post types for spelling errors, per post language (Polylang / WPML aware), with Aspell.
 - Flags double spaces (runs of 2+ spaces/tabs between words) in the same pass — invisible in the rendered page, but noise in the source.
-- Lists all spellcheck issues in a central admin view.
-- Admin menu accessible to editors (and above).
+- Lists all spellcheck issues in a central admin view; a Details page per post to fix, ignore or mark issues complete.
+- Per-language **Ignore List** (words and phrases) and **Auto-Apply List** (word → replacement, fixed on every check).
+- Background checks via WP-Cron, a dashboard widget with totals, and daily logs.
 - Optional Interpunction Check: uses an LLM to fix punctuation and capitalization, sentence by sentence (see below).
+- A REST API and an MCP server, so scripts and AI agents can do all of the above (see below).
+- Admin menu accessible to editors (and above).
 
 ## How It Works
 
@@ -50,7 +53,7 @@ A fix always edits the raw `post_content` — inline formatting survives because
 ```mermaid
 flowchart TD
     F1[Details: Fix one occurrence] --> R1[replace_occurrence<br/>locate via excerpt, replace 1]
-    F2[Auto-Apply list match on a run] --> R2[replace_all_occurrences<br/>every whole-word match]
+    F2[Auto-Apply match on a run,<br/>or Details: Fix everywhere] --> R2[replace_all_occurrences<br/>every whole-word match<br/>in visible text]
     F3[Interpunction: Fix a sentence] --> R3[apply_fix<br/>literal, then whitespace-flexible]
     F4[Details: Fix a whitespace run] --> R4[replace_whitespace_run<br/>literal, first occurrence]
     R1 --> WP[(wp_update_post<br/>or report JSON update)]
@@ -69,11 +72,13 @@ flowchart TD
 
 Locating the text is the fragile part, so nothing is marked resolved on faith. `replace_occurrence()`, `apply_fix()` and `replace_whitespace_run()` all return `null` when the text isn't in the content any more, and after the write `find_unapplied_fixes()` re-reads the post and confirms each fix survived saving (kses, other plugins' content filters). Anything that fails either check stays unresolved and is reported on the Details page.
 
+`replace_all_occurrences()` changes visible text only. Tags and their attributes (link and image addresses), HTML comments (block delimiters and their JSON data), shortcodes, `<pre>`/`<code>`/`<script>`/`<style>` and addresses or file names written in the text are masked first (`mask_for_replacement()`), so `lego → LEGO` never rewrites `/store/lego-batman`. A match that already lies inside the replacement text is skipped, so a replacement containing its own word (`minetest → Luanti (Minetest)`) is not wrapped again on every run.
+
 `apply_fix()` matches whitespace-flexibly on purpose: report sentences come from the splitter with every whitespace run collapsed to one space, so a literal search would miss a paragraph containing a double space or a line break mid-sentence. A sentence broken up by inline markup (`<strong>`, `<a>`) is still not matched — writing plain text back over markup would destroy it — and is reported as unapplied.
 
 ### Spell Check (`Splecheh_SpellCheckReport::run`)
 
-Content is flattened via the splitter, checked against Aspell/pspell, then passed through the auto-apply and the three ignore filters **in this order** before a JSON report is written to `wp-content/uploads/splecheh/` and the unresolved count is stored in post meta.
+Content is flattened via the splitter and checked against Aspell/pspell. The misspellings then go through the auto-apply list, the phrase filter, the double-space check and the word filters **in this order** before a JSON report is written to `wp-content/uploads/splecheh/` and the unresolved count is stored in post meta. Double spaces are looked for in the raw content (the plain text has them collapsed), re-read after auto-apply so its edits are included.
 
 ```mermaid
 flowchart TD
@@ -85,10 +90,15 @@ flowchart TD
     E -->|no| ERR[friendly missing-wordlist error]
     E -->|yes| F[misspelled words<br/>+ suggestions + example sentence]
     F --> G[apply_auto_fixes:<br/>replace + drop + audit log]
-    G --> H[filter_ignored_words:<br/>per-post meta + global list]
-    H --> I[filter_term_ignored:<br/>phrases on the ignore list]
-    I --> R[save_report JSON]
-    Z --> R
+    G --> I[filter_term_ignored:<br/>phrases on the ignore list]
+    I --> W{Double Spaces<br/>setting}
+    Z --> W
+    W -->|report| W1[find_whitespace_issues:<br/>add whitespace rows]
+    W -->|fix| W2[collapse_whitespace_runs<br/>+ audit log]
+    W -->|off| H
+    W1 --> H
+    W2 --> H
+    H[filter_ignored_words:<br/>per-post meta + words on the list] --> R[save_report JSON]
     R --> M[(post meta:<br/>checked_at, version, issue_count)]
 
     classDef ext fill:#6d28d9,color:#fff
@@ -97,19 +107,19 @@ flowchart TD
     classDef output fill:#0075ca,color:#fff
     class D ext
     class M store
-    class G act
+    class G,W2 act
     class R output
 ```
 
 ### Auto-Apply List (`Splecheh_AutoApplyList`)
 
-A global, language-scoped store of `word → replacement` pairs (`splecheh_auto_apply_list` option), keyed by the post's resolved language code (Polylang → WPML → Settings/locale fallback). Entries are added from the Details page's "Fix everywhere in {language}" action or the Settings > Auto-Apply List page. On each run, a matching misspelling is rewritten everywhere in the post, dropped from the report, and recorded in a **separate** `auto-apply-YYYY-MM-DD.log` audit log — applied on the next run/re-run/cron pass, not retroactively.
+A global, language-scoped store of `word → replacement` pairs (`splecheh_auto_apply_list` option), keyed by the post's resolved language code (Polylang → WPML → Settings/locale fallback). Entries are added from the Details page's "Fix everywhere in {language}" action, the Splecheh > Auto-Apply List page, or the REST/MCP `add_to_list`. On each run, a matching misspelling is rewritten everywhere in the post's visible text (see *Writing Fixes Back*), dropped from the report, and recorded in a **separate** `auto-apply-YYYY-MM-DD.log` audit log — applied on the next run/re-run/cron pass, not retroactively.
 
 ```mermaid
 flowchart TD
     subgraph Add
       A1[Details: Fix everywhere in language] --> S[(splecheh_auto_apply_list<br/>option, per language)]
-      A2[Settings: Add an entry] --> S
+      A2[Auto-Apply List page: Add] --> S
     end
     subgraph Run
       B[flagged word on a run] --> C{lowercased word<br/>in pairs for this language?}
@@ -191,6 +201,17 @@ flowchart TD
     class M store
     class R,PART output
 ```
+
+## Spell Check
+Settings (Settings > Spell Check):
+- **Post Types to Spellcheck** — which post types are checked (Posts and Pages by default).
+- **Spell Check Language** — the language code used when a post's language can't be resolved (no Polylang/WPML); defaults to the site language. With Polylang or WPML each post is checked in its own language, and every list is per language.
+- **Ignore Shortcodes** — on by default; shortcode literals are left out of the check.
+- **Invalidate Spell Check on Plugin Version Change** — a report made by another plugin version counts as outdated, so the background check re-checks every post after an update (in addition to posts edited since their check).
+- **Double Spaces** — `Report as issues` (default), `Fix automatically on every run` (collapsed and noted in the auto-apply log), or `Don't check`.
+- **Background Spell Check** — Enable, Schedule Interval (default every hour) and Batch Size (default 50 posts per run): a WP-Cron task that checks posts never checked or outdated. "Run now" on the Spell Check page runs one batch at once. See the Help page for a real cron job.
+
+Admin pages (menu **Splecheh**, for editors and above): **Spell Check** (all posts with their state, Run Now / Re-run, bulk runs) and its **Details** page per post (Fix, Fix everywhere, Ignore in post, Ignore always, Mark complete), **Interpunction Check** (when enabled), **Ignore List**, **Auto-Apply List**, **Split Test** (previews how a post is split into chunks; changes nothing), **Logs** (daily logs, including the separate auto-apply log) and **Help**. A **dashboard widget** shows the totals: spelling errors, posts with errors and ignored words.
 
 ## Interpunction Check
 Interpunction Check is a separate, opt-in feature (Settings > Interpunction Check, disabled by default) that reviews punctuation and capitalization using an LLM instead of a dictionary — sentence by sentence, with the same Run Now/Re-run, report/status tracking, and Details page (Fix / Ignore in post / Mark Complete) as Spell Check. There is no "Ignore always" here — unlike a misspelled word, a flagged sentence won't recur verbatim in another post.
@@ -281,6 +302,7 @@ Routes check `edit_posts` to look and to edit the lists, `edit_post` for the pos
    ```
    One server per site (`splecheh-live`, `splecheh-local`, …), each with its own config file.
 6. Ask the agent for the Splecheh status. `HTTP 401`: wrong username or password. `HTTP 403`: the role may not do that.
+7. After updating the plugin, restart the MCP server in the client (Claude Code: `/mcp` → reconnect) so it loads the new tool definitions; run `npm install` again if `mcp/package.json` changed.
 
 ### Tools
 `splecheh_status`, `list_posts`, `get_post`, `run_check`, `fix_issues`, `ignore_issues`, `mark_complete`, `get_list`, `add_to_list`, `remove_from_list`, `run_background_batch`, `get_next_interpunction_task`, `submit_interpunction_task`.
@@ -323,12 +345,10 @@ Run `composer install` to pull in dev dependencies (PHPUnit), then `composer tes
 ## Change log
 Only the most recent release is listed here — see [CHANGELOG.md](CHANGELOG.md) for the full history.
 
-### --- 0.32.0 ---
-- **One Ignore List for words and phrases.** The Term Ignore List is gone: its phrases now sit on the Ignore List, which takes either. A word ("gimp") is never flagged in a post of that language; a phrase ("Steam Deck") stops its words being flagged where the whole phrase is in the sentence, as terms did. Which one an entry is follows from its number of words, so a single word can no longer end up among the phrases, where it did nothing: `is_term_ignored()` skips one-word entries, so single words added as terms (on this site e.g. "gimp", "obs", "photoshop") were still flagged.
-- On the first request after the update `Splecheh_IgnoreList::migrate_terms()` (on `init`) moves every entry of the old `splecheh_term_ignore_list` option onto `splecheh_ignore_list` and deletes the old option.
-- Entries are normalised the same way for both (lowercase, whitespace collapsed), also when removing, so "Steam  Deck" and "steam deck" are one entry.
-- REST: `/lists/terms` is removed; `/lists/ignore/add` and `/remove` take a word or a phrase in `word`. MCP: `get_list`, `add_to_list` and `remove_from_list` no longer have the `terms` list or the `term` field.
-- Admin: the Term Ignore List page is removed; the Ignore List page explains words and phrases. Help page and README updated.
-- Tests: new `IgnoreListTest` (normalising, word/phrase split, language scope, removal, migration); `TermIgnoreListTest` removed.
+### --- 0.32.1 ---
+- **Documentation brought up to date with the code.** README: the Spell Check flow diagram now shows the real order in `Splecheh_SpellCheckReport::run()` (auto-apply → phrase filter → double-space check → word filters; it had the word filter before the phrases and no double-space step); *Writing Fixes Back* and *Auto-Apply List* say that `replace_all_occurrences()` changes visible text only and never re-wraps its own replacement (0.31.1); a new **Spell Check** section lists its settings, the admin pages, the dashboard widget and the logs; *What it does* mentions the lists, background checks and the REST API / MCP server; the Auto-Apply List page is under the Splecheh menu, not Settings.
+- Help page (`templates/help.php`): the Spell Check part had only the double spaces; it now has **Settings** and **Ignore List and Auto-Apply List** (words vs phrases, what auto-apply changes, and a warning that a wrong pair changes every post of the language). Interpunction settings gained the three that were missing (Local Model, Sentence Chunk Size, Background Interpunction Check).
+- MCP setup (README and Help): restart the MCP server in the client after a plugin update, so it loads changed tool definitions (0.32.0 removed the `terms` list).
+- No code changes. With "Invalidate Spell Check on Plugin Version Change" on, the version bump makes the background task re-check every post, which also brings their reports in line with the merged Ignore List.
 
 > This project is maintained with the assistance of [Claude Code](https://claude.ai/code) and [CodeRabbit](https://coderabbit.ai).

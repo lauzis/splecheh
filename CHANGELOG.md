@@ -2,6 +2,12 @@
 
 Every release, newest first. The README repeats only the most recent entry.
 
+## --- 0.32.1 ---
+- **Documentation brought up to date with the code.** README: the Spell Check flow diagram now shows the real order in `Splecheh_SpellCheckReport::run()` (auto-apply → phrase filter → double-space check → word filters; it had the word filter before the phrases and no double-space step); *Writing Fixes Back* and *Auto-Apply List* say that `replace_all_occurrences()` changes visible text only and never re-wraps its own replacement (0.31.1); a new **Spell Check** section lists its settings, the admin pages, the dashboard widget and the logs; *What it does* mentions the lists, background checks and the REST API / MCP server; the Auto-Apply List page is under the Splecheh menu, not Settings.
+- Help page (`templates/help.php`): the Spell Check part had only the double spaces; it now has **Settings** and **Ignore List and Auto-Apply List** (words vs phrases, what auto-apply changes, and a warning that a wrong pair changes every post of the language). Interpunction settings gained the three that were missing (Local Model, Sentence Chunk Size, Background Interpunction Check).
+- MCP setup (README and Help): restart the MCP server in the client after a plugin update, so it loads changed tool definitions (0.32.0 removed the `terms` list).
+- No code changes. With "Invalidate Spell Check on Plugin Version Change" on, the version bump makes the background task re-check every post, which also brings their reports in line with the merged Ignore List.
+
 ## --- 0.32.0 ---
 - **One Ignore List for words and phrases.** The Term Ignore List is gone: its phrases now sit on the Ignore List, which takes either. A word ("gimp") is never flagged in a post of that language; a phrase ("Steam Deck") stops its words being flagged where the whole phrase is in the sentence, as terms did. Which one an entry is follows from its number of words, so a single word can no longer end up among the phrases, where it did nothing: `is_term_ignored()` skips one-word entries, so single words added as terms (on this site e.g. "gimp", "obs", "photoshop") were still flagged.
 - On the first request after the update `Splecheh_IgnoreList::migrate_terms()` (on `init`) moves every entry of the old `splecheh_term_ignore_list` option onto `splecheh_ignore_list` and deletes the old option.
