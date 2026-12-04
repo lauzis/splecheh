@@ -3,7 +3,7 @@
  * Plugin Name: Splecheh - WordPress spellcheck plugin
  * Plugin URI:  https://github.com/lauzis/splecheh
  * Description: Run spell check on all articles and post types to find spelling errors.
- * Version:     0.34.0
+ * Version:     0.34.1
  * Author:      Aivars Lauzis
  * Text Domain: splecheh
  * License:     MIT
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SPLECHEH_VERSION', '0.34.0' );
+define( 'SPLECHEH_VERSION', '0.34.1' );
 define( 'SPLECHEH_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SPLECHEH_PLUGIN_FILE', __FILE__ );
 
@@ -43,6 +43,7 @@ require_once SPLECHEH_DIR . 'classes/NotificationManager.php';
 require_once SPLECHEH_DIR . 'classes/IgnoreList.php';
 require_once SPLECHEH_DIR . 'classes/McpDownload.php';
 require_once SPLECHEH_DIR . 'classes/AutoApplyList.php';
+require_once SPLECHEH_DIR . 'classes/AdminForms.php';
 require_once SPLECHEH_DIR . 'classes/ContentSplitter.php';
 require_once SPLECHEH_DIR . 'classes/SpellCheckReport.php';
 require_once SPLECHEH_DIR . 'classes/SplechehCron.php';
@@ -150,6 +151,7 @@ function splecheh_sync_bg_cron(): void {
 }
 
 add_action( 'admin_menu', 'splecheh_register_menu' );
+Splecheh_AdminForms::register();
 
 function splecheh_register_menu(): void {
 	add_menu_page(

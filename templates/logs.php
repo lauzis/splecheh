@@ -4,14 +4,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-// Handle clear logs.
-if ( isset( $_POST['splecheh_clear_logs'] ) && check_admin_referer( 'splecheh_clear_logs' ) ) {
-	Splecheh_Logs::clearLogs();
-	wp_redirect( add_query_arg( 'cleared', '1', menu_page_url( 'splecheh-logs', false ) ) );
-	exit;
-}
+// The Clear All form is handled in Splecheh_AdminForms, before any output.
 
-$cleared  = isset( $_GET['cleared'] );
 $files    = Splecheh_Logs::getLogFiles();
 $selected = isset( $_GET['log_date'] ) ? sanitize_file_name( wp_unslash( $_GET['log_date'] ) ) : ( $files[0] ?? '' );
 
@@ -26,11 +20,7 @@ if ( $selected && file_exists( SPLECHEH_LOG_PATH . '/' . $selected ) ) {
 <div class="wrap">
 	<h1><?php esc_html_e( 'Logs', 'splecheh' ); ?></h1>
 
-	<?php if ( $cleared ) : ?>
-		<div class="notice notice-success is-dismissible">
-			<p><?php esc_html_e( 'All log files deleted.', 'splecheh' ); ?></p>
-		</div>
-	<?php endif; ?>
+	<?php Splecheh_AdminForms::render_notice(); ?>
 
 	<div style="margin-bottom:1em;">
 		<form method="post" style="display:inline-block;">

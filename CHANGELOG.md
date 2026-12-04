@@ -2,6 +2,9 @@
 
 Every release, newest first. The README repeats only the most recent entry.
 
+## --- 0.34.1 ---
+- **Adding to the Ignore List or Auto-Apply List no longer leaves a blank page.** The add and remove forms of those two pages, and Clear All on the Logs page, were handled inside the page templates, after WordPress had already printed the admin header, so the redirect after saving could not be sent and the page stopped empty (the word was saved). They are now handled on `admin_init` by the new `Splecheh_AdminForms` (`classes/AdminForms.php`), before any output. Afterwards the editor is back on the same list with a notice: `"word" added.`, `"word" removed.`, `Nothing added: fill in every field.` or `All log files deleted.`
+
 ## --- 0.34.0 ---
 - **Suggestions are clickable.** On the Details page every aspell suggestion in the Suggestion column is now a button (`Splecheh_SpellCheckReport::render_suggestions()`): clicking one puts it into that row's Replacement field and focuses the field, so the second or third suggestion no longer has to be retyped before Fix. The suggestion currently in the field is highlighted (`aria-pressed`); the first one starts highlighted because the field is filled with it, and typing in the field moves the highlight to the suggestion it matches, or to none (`syncSuggestions()` in `assets/js/details.js`). Rows redrawn after a re-run get the same buttons, since they are built from the same markup. Resolved rows ignore the click. The few styles are inline, added by `splecheh_enqueue_details_assets()`.
 - Tests: `SpellCheckDiffHighlightTest` pins the button markup and checks the suggestion is escaped in `data-suggestion`; the unit bootstrap gained `esc_attr()` / `esc_attr__()` stubs. 219 green.

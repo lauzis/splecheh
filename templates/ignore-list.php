@@ -4,25 +4,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-if ( isset( $_POST['splecheh_add_ignored'] ) && check_admin_referer( 'splecheh_add_ignored' ) ) {
-	$language = isset( $_POST['language'] ) ? sanitize_text_field( wp_unslash( $_POST['language'] ) ) : '';
-	$word     = isset( $_POST['word'] ) ? sanitize_text_field( wp_unslash( $_POST['word'] ) ) : '';
-	if ( $language !== '' && $word !== '' ) {
-		Splecheh_IgnoreList::add_word( $language, $word );
-	}
-	wp_redirect( menu_page_url( 'splecheh-ignore-list', false ) );
-	exit;
-}
-
-if ( isset( $_POST['splecheh_remove_ignored'] ) && check_admin_referer( 'splecheh_remove_ignored' ) ) {
-	$language = isset( $_POST['language'] ) ? sanitize_text_field( wp_unslash( $_POST['language'] ) ) : '';
-	$word     = isset( $_POST['word'] ) ? sanitize_text_field( wp_unslash( $_POST['word'] ) ) : '';
-	if ( $language !== '' && $word !== '' ) {
-		Splecheh_IgnoreList::remove_word( $language, $word );
-	}
-	wp_redirect( menu_page_url( 'splecheh-ignore-list', false ) );
-	exit;
-}
+// The add / remove forms are handled in Splecheh_AdminForms, before any output.
 
 $ignore_list = Splecheh_IgnoreList::get_all();
 ksort( $ignore_list );
@@ -31,6 +13,7 @@ $default_language = function_exists( 'splecheh_get_language_code' ) ? splecheh_g
 ?>
 <div class="wrap">
 	<h1><?php esc_html_e( 'Ignore List', 'splecheh' ); ?></h1>
+	<?php Splecheh_AdminForms::render_notice(); ?>
 	<p><?php esc_html_e( 'Words and phrases spell check should not flag, per language: added with "Ignore always" on the Spell Check Details page, or below.', 'splecheh' ); ?></p>
 	<ul style="list-style:disc;padding-left:20px;">
 		<li><?php esc_html_e( 'A word (e.g. "gimp") is never flagged in a post of that language.', 'splecheh' ); ?></li>
