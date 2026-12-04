@@ -72,7 +72,7 @@ flowchart TD
 
 Locating the text is the fragile part, so nothing is marked resolved on faith. `replace_occurrence()`, `apply_fix()` and `replace_whitespace_run()` all return `null` when the text isn't in the content any more, and after the write `find_unapplied_fixes()` re-reads the post and confirms each fix survived saving (kses, other plugins' content filters). Anything that fails either check stays unresolved and is reported on the Details page.
 
-`replace_all_occurrences()` changes visible text only. Tags and their attributes (link and image addresses), HTML comments (block delimiters and their JSON data), shortcodes, `<pre>`/`<code>`/`<script>`/`<style>` and addresses or file names written in the text are masked first (`mask_for_replacement()`), so `lego → LEGO` never rewrites `/store/lego-batman`. A match that already lies inside the replacement text is skipped, so a replacement containing its own word (`minetest → Luanti (Minetest)`) is not wrapped again on every run.
+`replace_all_occurrences()` changes visible text only. Tags and their attributes (link and image addresses), HTML comments (block delimiters and their JSON data), shortcodes, `<pre>`/`<code>`/`<script>`/`<style>` and addresses or file names written in the text are masked first (`mask_for_replacement()`), so `lego → LEGO` never rewrites `/store/lego-batman`. Matching ignores case, and an all-lowercase replacement takes the found word's capitals (`match_case()`): with `leog → lego`, "Leog" becomes "Lego" and "LEOG" "LEGO"; a replacement with its own capitals (`LEGO`, `PDF`, `iPhone`) is written as stored. A match that already lies inside the replacement text is skipped, so a replacement containing its own word (`minetest → Luanti (Minetest)`) is not wrapped again on every run.
 
 `apply_fix()` matches whitespace-flexibly on purpose: report sentences come from the splitter with every whitespace run collapsed to one space, so a literal search would miss a paragraph containing a double space or a line break mid-sentence. A sentence broken up by inline markup (`<strong>`, `<a>`) is still not matched — writing plain text back over markup would destroy it — and is reported as unapplied.
 
@@ -288,21 +288,22 @@ Routes check `edit_posts` to look and to edit the lists, `edit_post` for the pos
 ### Setup
 1. Create the user with the Editor role (Users > Add New).
 2. In its profile, under **Application Passwords**, add one (e.g. "Splecheh MCP") and copy it — it is shown once. Application Passwords need HTTPS (or environment type `local`); a security or 2FA plugin may have switched them off.
-3. On the agent's computer (Node 18+): `cd mcp && npm install`.
+3. Get the server onto the agent's computer: **Download MCP server** on the Help page (Splecheh > Help > REST API and MCP Server) gives `splecheh-mcp-<version>.zip` (`Splecheh_McpDownload`): `server.js`, `package.json`, `package-lock.json`, a README with the site's own setup commands, and `<host>.json.example`, a config template with the site's address and an empty login. It needs `edit_posts` and a nonce; no password is ever put into it. The plugin's `mcp/` folder works the same. Then (Node 18+): `cd ~/splecheh-mcp && npm install`.
 4. Put the login in a file only you can read:
    ```bash
    mkdir -p ~/.config/splecheh-mcp
-   echo '{"url": "https://example.com", "username": "splecheh-bot", "password": "xxxx xxxx xxxx xxxx xxxx xxxx"}' > ~/.config/splecheh-mcp/example.com.json
+   cp ~/splecheh-mcp/example.com.json.example ~/.config/splecheh-mcp/example.com.json
    chmod 600 ~/.config/splecheh-mcp/example.com.json
+   # then fill in: {"url": "https://example.com", "username": "splecheh-bot", "password": "xxxx xxxx xxxx xxxx xxxx xxxx"}
    ```
    `SPLECHEH_URL`, `SPLECHEH_USERNAME` and `SPLECHEH_APP_PASSWORD` work instead of the file. Keep the password out of git.
 5. Register it (Claude Code; other clients take the same command and variable):
    ```bash
-   claude mcp add splecheh -e SPLECHEH_CONFIG=~/.config/splecheh-mcp/example.com.json -- node /path/to/splecheh/mcp/server.js
+   claude mcp add splecheh -e SPLECHEH_CONFIG=~/.config/splecheh-mcp/example.com.json -- node ~/splecheh-mcp/server.js
    ```
    One server per site (`splecheh-live`, `splecheh-local`, …), each with its own config file.
 6. Ask the agent for the Splecheh status. `HTTP 401`: wrong username or password. `HTTP 403`: the role may not do that.
-7. After updating the plugin, restart the MCP server in the client (Claude Code: `/mcp` → reconnect) so it loads the new tool definitions; run `npm install` again if `mcp/package.json` changed.
+7. After updating the plugin, download the server again, run `npm install`, and restart it in the client (Claude Code: `/mcp` → reconnect) so it loads the new tool definitions.
 
 ### Tools
 `splecheh_status`, `list_posts`, `get_post`, `run_check`, `fix_issues`, `ignore_issues`, `mark_complete`, `get_list`, `add_to_list`, `remove_from_list`, `run_background_batch`, `get_next_interpunction_task`, `submit_interpunction_task`.
@@ -330,7 +331,7 @@ Instead of the site calling the configured LLM, the agent can check posts itself
 | `GET /interpunction/next?post_id=` | The next post waiting for an interpunction check, for an agent to check itself |
 | `POST /posts/{id}/interpunction/submit` | The agent's answer: `{"token": "…", "changes": [{"index": 1, "fixed": "…", "explanation": "…"}], "model": "…"}` |
 
-Issue indexes point into the saved report, and a run replaces the report: read the post again after a run before fixing. `mcp/` is a development tool: leave it out of release builds.
+Issue indexes point into the saved report, and a run replaces the report: read the post again after a run before fixing. Keep `mcp/` in release builds: the Help page's download packs it from there.
 
 ## Support
 This is a free, open-source plugin. Support is limited and provided on a best-effort basis.
@@ -345,10 +346,10 @@ Run `composer install` to pull in dev dependencies (PHPUnit), then `composer tes
 ## Change log
 Only the most recent release is listed here — see [CHANGELOG.md](CHANGELOG.md) for the full history.
 
-### --- 0.32.1 ---
-- **Documentation brought up to date with the code.** README: the Spell Check flow diagram now shows the real order in `Splecheh_SpellCheckReport::run()` (auto-apply → phrase filter → double-space check → word filters; it had the word filter before the phrases and no double-space step); *Writing Fixes Back* and *Auto-Apply List* say that `replace_all_occurrences()` changes visible text only and never re-wraps its own replacement (0.31.1); a new **Spell Check** section lists its settings, the admin pages, the dashboard widget and the logs; *What it does* mentions the lists, background checks and the REST API / MCP server; the Auto-Apply List page is under the Splecheh menu, not Settings.
-- Help page (`templates/help.php`): the Spell Check part had only the double spaces; it now has **Settings** and **Ignore List and Auto-Apply List** (words vs phrases, what auto-apply changes, and a warning that a wrong pair changes every post of the language). Interpunction settings gained the three that were missing (Local Model, Sentence Chunk Size, Background Interpunction Check).
-- MCP setup (README and Help): restart the MCP server in the client after a plugin update, so it loads changed tool definitions (0.32.0 removed the `terms` list).
-- No code changes. With "Invalidate Spell Check on Plugin Version Change" on, the version bump makes the background task re-check every post, which also brings their reports in line with the merged Ignore List.
+### --- 0.33.0 ---
+- **Auto-apply keeps capitals.** Matching in `Splecheh_SpellCheckReport::replace_all_occurrences()` ignores case, but the replacement was always written exactly as stored, so with `lidz → līdz` a sentence starting "Lidz" got "līdz", and "Leog" became "lego". The new `match_case()` gives an all-lowercase replacement the found word's capitals: "Leog" → "Lego", "LEOG" → "LEGO". A replacement written with its own capitals (`LEGO`, `PDF`, `iPhone`) is still used exactly as stored, so case-only pairs like `pdf → PDF` keep working. Applies to every auto-apply run and to "Fix everywhere"; a single Fix still writes the replacement it is given.
+- The check that skips a match already inside its replacement now looks for an all-lowercase replacement in any case, since it can now be written capitalised ("Mt pro" for `mt → mt pro` is not wrapped again).
+- **Download MCP server** button on the Help page (REST API and MCP Server > Setup). `Splecheh_McpDownload` (`admin-post.php?action=splecheh_download_mcp`, `edit_posts` and a nonce) sends `splecheh-mcp-<version>.zip`: `server.js`, `package.json`, `package-lock.json`, a README with the site's own setup steps, and `<host>.json.example`, a config template with the site's address and an empty username and password (a password is never put into a download). Before, the Help page pointed at `mcp/` on the web server, which is not where the agent runs. Help page and README setup steps now use the unzipped `~/splecheh-mcp`; `mcp/` must stay in release builds.
+- Tests: `ReplaceAllOccurrencesTest` gained capitalisation cases (first letter, all capitals, non-ASCII letters, replacements with their own capitals, `match_case()`); 218 green.
 
 > This project is maintained with the assistance of [Claude Code](https://claude.ai/code) and [CodeRabbit](https://coderabbit.ai).

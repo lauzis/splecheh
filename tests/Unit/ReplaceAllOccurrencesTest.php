@@ -22,10 +22,36 @@ final class ReplaceAllOccurrencesTest extends TestCase {
 		$this->assertSame( 'unbolldable bold', $result );
 	}
 
-	public function test_matches_case_insensitively(): void {
-		$result = \Splecheh_SpellCheckReport::replace_all_occurrences( 'Bolld and bolld', 'bolld', 'bold' );
+	public function test_matches_case_insensitively_and_keeps_the_capitals(): void {
+		$result = \Splecheh_SpellCheckReport::replace_all_occurrences( 'Bolld and bolld and BOLLD', 'bolld', 'bold' );
 
-		$this->assertSame( 'bold and bold', $result );
+		$this->assertSame( 'Bold and bold and BOLD', $result );
+	}
+
+	public function test_capital_first_letter_is_kept_for_non_ascii_letters(): void {
+		$result = \Splecheh_SpellCheckReport::replace_all_occurrences( 'Lidz rītam, lidz vakaram.', 'lidz', 'līdz' );
+
+		$this->assertSame( 'Līdz rītam, līdz vakaram.', $result );
+	}
+
+	public function test_replacement_with_its_own_capitals_is_written_as_is(): void {
+		$this->assertSame( 'LEGO un LEGO', \Splecheh_SpellCheckReport::replace_all_occurrences( 'lego un Lego', 'lego', 'LEGO' ) );
+		$this->assertSame( 'iPhone', \Splecheh_SpellCheckReport::replace_all_occurrences( 'Iphone', 'iphone', 'iPhone' ) );
+	}
+
+	public function test_lowercase_replacement_containing_the_word_is_not_applied_again_in_any_case(): void {
+		$content = 'Mt pro and mt pro';
+
+		$this->assertSame( $content, \Splecheh_SpellCheckReport::replace_all_occurrences( $content, 'mt', 'mt pro' ) );
+	}
+
+	public function test_match_case(): void {
+		$this->assertSame( 'Lego', \Splecheh_SpellCheckReport::match_case( 'Leog', 'lego' ) );
+		$this->assertSame( 'LEGO', \Splecheh_SpellCheckReport::match_case( 'LEOG', 'lego' ) );
+		$this->assertSame( 'lego', \Splecheh_SpellCheckReport::match_case( 'leog', 'lego' ) );
+		$this->assertSame( 'Ā', \Splecheh_SpellCheckReport::match_case( 'A', 'ā' ), 'one capital letter is a capitalised word' );
+		$this->assertSame( 'Ēst', \Splecheh_SpellCheckReport::match_case( 'Est', 'ēst' ) );
+		$this->assertSame( 'PDF', \Splecheh_SpellCheckReport::match_case( 'pdf', 'PDF' ) );
 	}
 
 	public function test_empty_word_leaves_content_unchanged(): void {
