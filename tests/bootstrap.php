@@ -187,6 +187,13 @@ if ( ! function_exists( 'update_option' ) ) {
 	}
 }
 
+if ( ! function_exists( 'delete_option' ) ) {
+	function delete_option( string $name ): bool {
+		unset( $GLOBALS['__splecheh_test_options'][ $name ] );
+		return true;
+	}
+}
+
 if ( ! function_exists( 'get_locale' ) ) {
 	function get_locale(): string {
 		return 'en_US';
@@ -216,9 +223,9 @@ if ( ! function_exists( 'apply_filters' ) ) {
 	}
 }
 
+require_once dirname( __DIR__ ) . '/classes/IgnoreList.php';
 require_once dirname( __DIR__ ) . '/classes/Logs.php';
 require_once dirname( __DIR__ ) . '/classes/AutoApplyList.php';
-require_once dirname( __DIR__ ) . '/classes/TermIgnoreList.php';
 require_once dirname( __DIR__ ) . '/classes/ContentSplitter.php';
 require_once dirname( __DIR__ ) . '/classes/SpellCheckReport.php';
 require_once dirname( __DIR__ ) . '/classes/InterpunctionReport.php';

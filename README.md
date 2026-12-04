@@ -86,7 +86,7 @@ flowchart TD
     E -->|yes| F[misspelled words<br/>+ suggestions + example sentence]
     F --> G[apply_auto_fixes:<br/>replace + drop + audit log]
     G --> H[filter_ignored_words:<br/>per-post meta + global list]
-    H --> I[filter_term_ignored:<br/>multi-word terms]
+    H --> I[filter_term_ignored:<br/>phrases on the ignore list]
     I --> R[save_report JSON]
     Z --> R
     R --> M[(post meta:<br/>checked_at, version, issue_count)]
@@ -127,31 +127,34 @@ flowchart TD
     class D act
 ```
 
-### The Three Ignore Mechanisms
+### The Ignore Mechanisms
 
-All three filter errors during a spell check run and are language-scoped, but they differ in reach:
+Both filter errors during a spell check run and are language-scoped, but they differ in reach:
 
 - **Per-post ignore** — `_splecheh_ignored_words` post meta; only affects that one post ("Ignore in post").
-- **Global ignore list** — `splecheh_ignore_list` option, per language; affects every post in that language ("Ignore always" / Settings > Ignore List).
-- **Term ignore list** — `splecheh_term_ignore_list` option, per language, for multi-word terms (e.g. "Steam Deck"). Aspell flags each word separately, so an error is only dropped when the flagged word is part of a listed term **and** the word's sentence contains every word of that term (a partial appearance is still flagged).
+- **Ignore list** — `splecheh_ignore_list` option, per language ("Ignore always" / Splecheh > Ignore List). Each entry is a word or a phrase:
+  - a **word** ("gimp") is never flagged in a post of that language;
+  - a **phrase** ("Steam Deck") stops its words being flagged where the whole phrase is in the sentence. Aspell flags each word separately, so an error is dropped when the flagged word is one of the phrase's words **and** the sentence contains every word of it; "Deck" on its own is still flagged.
+
+Until 0.32.0 phrases had their own Term Ignore List (`splecheh_term_ignore_list`); it is merged into the Ignore List on the first request after the update.
 
 ```mermaid
 flowchart TD
     E[flagged word + example sentence] --> A{word in per-post<br/>ignored list?}
     A -->|yes| DROP[drop from report]
-    A -->|no| B{word in global<br/>ignore list for language?}
+    A -->|no| B{word on the ignore list<br/>for language?}
     B -->|yes| DROP
-    B -->|no| C{word part of a listed term<br/>AND full term present<br/>in the sentence?}
+    B -->|no| C{word part of a listed phrase<br/>AND full phrase present<br/>in the sentence?}
     C -->|yes| DROP
     C -->|no| KEEP[keep as report error]
 
     M1[(_splecheh_ignored_words<br/>post meta)] -.-> A
     M2[(splecheh_ignore_list<br/>option)] -.-> B
-    M3[(splecheh_term_ignore_list<br/>option)] -.-> C
+    M2 -.-> C
 
     classDef store fill:#6d28d9,color:#fff
     classDef output fill:#0075ca,color:#fff
-    class M1,M2,M3 store
+    class M1,M2 store
     class KEEP,DROP output
 ```
 
@@ -255,7 +258,7 @@ Use a **separate user** for the agent (e.g. `splecheh-bot`), so its edits are re
 
 | Role | What the agent can do |
 |---|---|
-| **Editor (recommended)** | Everything except running a background batch: list and read posts, run both checks, fix and ignore issues on any post, edit the ignore / auto-apply / term lists, take and submit interpunction tasks. |
+| **Editor (recommended)** | Everything except running a background batch: list and read posts, run both checks, fix and ignore issues on any post, edit the ignore / auto-apply lists, take and submit interpunction tasks. |
 | Administrator | Also "Run now" of a background batch. Only needed for that: an administrator's Application Password can change anything on the site through the REST API. |
 | Author / Contributor | Not suitable: only their own posts. |
 
@@ -299,8 +302,8 @@ Instead of the site calling the configured LLM, the agent can check posts itself
 | `POST /posts/{id}/{check}/fix` | `{"items": [{"index": 0, "replacement": "…"}]}` (spellcheck) or `[{"index": 0, "fixed": "…"}]` (interpunction); left out, the suggestion is used. `"everywhere": true` is "Fix everywhere" |
 | `POST /posts/{id}/{check}/ignore` | `{"indices": [0, 2]}`; spellcheck also takes `"scope": "language"` ("Ignore always") |
 | `POST /posts/{id}/{check}/complete` | "Mark complete" |
-| `GET /lists/{ignore\|auto-apply\|terms}?language=` | A list, per language |
-| `POST /lists/{list}/add`, `/remove` | `{"language": "lv", "word": "…"}` (+ `"replacement"` for auto-apply, `"term"` for terms) |
+| `GET /lists/{ignore\|auto-apply}?language=` | A list, per language |
+| `POST /lists/{list}/add`, `/remove` | `{"language": "lv", "word": "…"}` (ignore: a word or a phrase; + `"replacement"` for auto-apply) |
 | `POST /background/{check}/run` | One background batch now (administrators) |
 | `GET /interpunction/next?post_id=` | The next post waiting for an interpunction check, for an agent to check itself |
 | `POST /posts/{id}/interpunction/submit` | The agent's answer: `{"token": "…", "changes": [{"index": 1, "fixed": "…", "explanation": "…"}], "model": "…"}` |
@@ -320,8 +323,12 @@ Run `composer install` to pull in dev dependencies (PHPUnit), then `composer tes
 ## Change log
 Only the most recent release is listed here — see [CHANGELOG.md](CHANGELOG.md) for the full history.
 
-### --- 0.31.1 ---
-- Fixed the **auto-apply list damaging posts**. `Splecheh_SpellCheckReport::replace_all_occurrences()` (used by every spell check's auto-apply and by "Fix everywhere") ran its word replacement over the raw post HTML, so it also rewrote link and image addresses, other attributes, and the JSON data of blocks. On this site `lego` -> `LEGO` changed more than 20 store and affiliate links (`/store/lego-batman` -> `/store/LEGO-batman`), `lidz` -> `līdz` the slugs of internal links, and `minetest` -> `Luanti (Minetest)` image file paths, a download link and an internal link. It now changes visible prose only: tags, comments (block delimiters and their data), shortcodes, `<pre>`/`<code>`/`<script>`/`<style>` and addresses or file names written in the text are masked first (`mask_for_replacement()`, built on `mask_non_prose()`).
-- Fixed a **replacement that contains its own word wrapping itself again on every run**: `minetest` -> `Luanti (Minetest)` leaves "Minetest" behind, which the next check flagged and replaced again, until one post read "Luanti (Luanti (Luanti (… (Minetest))))" eleven levels deep. An occurrence that already lies inside the replacement text (same position and length, exact case) is now skipped. Exact case keeps case-only pairs such as `pdf` -> `PDF` fixing "pdf". Seven new tests in `ReplaceAllOccurrencesTest`.
+### --- 0.32.0 ---
+- **One Ignore List for words and phrases.** The Term Ignore List is gone: its phrases now sit on the Ignore List, which takes either. A word ("gimp") is never flagged in a post of that language; a phrase ("Steam Deck") stops its words being flagged where the whole phrase is in the sentence, as terms did. Which one an entry is follows from its number of words, so a single word can no longer end up among the phrases, where it did nothing: `is_term_ignored()` skips one-word entries, so single words added as terms (on this site e.g. "gimp", "obs", "photoshop") were still flagged.
+- On the first request after the update `Splecheh_IgnoreList::migrate_terms()` (on `init`) moves every entry of the old `splecheh_term_ignore_list` option onto `splecheh_ignore_list` and deletes the old option.
+- Entries are normalised the same way for both (lowercase, whitespace collapsed), also when removing, so "Steam  Deck" and "steam deck" are one entry.
+- REST: `/lists/terms` is removed; `/lists/ignore/add` and `/remove` take a word or a phrase in `word`. MCP: `get_list`, `add_to_list` and `remove_from_list` no longer have the `terms` list or the `term` field.
+- Admin: the Term Ignore List page is removed; the Ignore List page explains words and phrases. Help page and README updated.
+- Tests: new `IgnoreListTest` (normalising, word/phrase split, language scope, removal, migration); `TermIgnoreListTest` removed.
 
 > This project is maintained with the assistance of [Claude Code](https://claude.ai/code) and [CodeRabbit](https://coderabbit.ai).

@@ -39,7 +39,7 @@ class Splecheh_RestController {
 	public static function register_routes(): void {
 		$post  = '/posts/(?P<post_id>\d+)';
 		$check = '(?P<check>spellcheck|interpunction)';
-		$list  = '/lists/(?P<list>ignore|auto-apply|terms)';
+		$list  = '/lists/(?P<list>ignore|auto-apply)';
 
 		$routes = [
 			'/status'                              => [ 'GET', 'get_status', 'can_view' ],
@@ -368,18 +368,18 @@ class Splecheh_RestController {
 	}
 
 	/**
-	 * Body: language, and word (ignore), word + replacement (auto-apply) or
-	 * term (terms).
+	 * Body: language and word (ignore: a word or a phrase), plus replacement
+	 * for auto-apply.
 	 */
 	public static function add_to_list( WP_REST_Request $request ) {
 		$list     = (string) $request['list'];
 		$language = self::language( $request );
-		$value    = trim( (string) ( 'terms' === $list ? $request['term'] : $request['word'] ) );
+		$value    = trim( (string) $request['word'] );
 		if ( is_wp_error( $language ) ) {
 			return $language;
 		}
 		if ( '' === $value ) {
-			return self::error( 'splecheh_invalid_request', 'terms' === $list ? 'term is required.' : 'word is required.', 400 );
+			return self::error( 'splecheh_invalid_request', 'word is required.', 400 );
 		}
 
 		switch ( $list ) {
@@ -393,21 +393,18 @@ class Splecheh_RestController {
 				}
 				Splecheh_AutoApplyList::add_pair( $language, $value, $replacement );
 				break;
-			case 'terms':
-				Splecheh_TermIgnoreList::add_term( $language, $value );
-				break;
 		}
 
 		return rest_ensure_response( [ $language => self::list_all( $list )[ $language ] ?? [] ] );
 	}
 
 	/**
-	 * Body: language, and word (ignore, auto-apply) or term (terms).
+	 * Body: language and word.
 	 */
 	public static function remove_from_list( WP_REST_Request $request ) {
 		$list     = (string) $request['list'];
 		$language = self::language( $request );
-		$value    = (string) ( 'terms' === $list ? $request['term'] : $request['word'] );
+		$value    = (string) $request['word'];
 		if ( is_wp_error( $language ) ) {
 			return $language;
 		}
@@ -418,9 +415,6 @@ class Splecheh_RestController {
 				break;
 			case 'auto-apply':
 				Splecheh_AutoApplyList::remove_word( $language, $value );
-				break;
-			case 'terms':
-				Splecheh_TermIgnoreList::remove_term( $language, $value );
 				break;
 		}
 
@@ -645,8 +639,6 @@ class Splecheh_RestController {
 		switch ( $list ) {
 			case 'auto-apply':
 				return Splecheh_AutoApplyList::get_all();
-			case 'terms':
-				return Splecheh_TermIgnoreList::get_all();
 			default:
 				return Splecheh_IgnoreList::get_all();
 		}

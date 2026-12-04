@@ -62,7 +62,7 @@ const server = new McpServer({ name: 'splecheh', version: '0.1.0' });
 const postId = z.number().int().positive().describe('WordPress post ID');
 const check = z.enum(['spellcheck', 'interpunction']).describe('spellcheck: misspelled words (aspell/pspell). interpunction: punctuation and capitalisation, checked by an LLM');
 const indices = z.array(z.number().int().min(0)).min(1).describe('Issue indexes, as listed by get_post');
-const list = z.enum(['ignore', 'auto-apply', 'terms']).describe('ignore: words never flagged; auto-apply: word → replacement fixed on every check; terms: multi-word names whose words are never flagged');
+const list = z.enum(['ignore', 'auto-apply']).describe('ignore: words and phrases not flagged (a word: never in that language; a phrase like "Steam Deck": its words where the whole phrase is in the sentence); auto-apply: word → replacement fixed on every check');
 const language = z.string().regex(/^[A-Za-z]{2,3}([_-][A-Za-z0-9]{2,8})*$/).describe('Language code, e.g. "lv", "en", "ru"');
 const ro = { readOnlyHint: true };
 
@@ -124,26 +124,25 @@ server.registerTool('mark_complete', {
 }, ({ post_id, check }) => call('POST', `/posts/${post_id}/${check}/complete`));
 
 server.registerTool('get_list', {
-  description: 'Reads the ignore list, the auto-apply list or the term ignore list, per language.',
+  description: 'Reads the ignore list or the auto-apply list, per language.',
   inputSchema: { list, language: language.optional() },
   annotations: ro,
 }, ({ list, language }) => call('GET', `/lists/${list}`, { query: { language } }));
 
 server.registerTool('add_to_list', {
-  description: 'Adds to a list: word (ignore), word + replacement (auto-apply) or term (terms). Applies to every post of that language from its next check.',
+  description: 'Adds to a list: a word or phrase (ignore), or word + replacement (auto-apply). Applies to every post of that language from its next check.',
   inputSchema: {
     list,
     language,
-    word: z.string().optional(),
-    replacement: z.string().optional(),
-    term: z.string().optional(),
+    word: z.string().describe('ignore: a word, or a multi-word name such as "Steam Deck"; auto-apply: the misspelled word'),
+    replacement: z.string().optional().describe('auto-apply only'),
   },
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
 }, (a) => call('POST', `/lists/${a.list}/add`, { body: a }));
 
 server.registerTool('remove_from_list', {
-  description: 'Removes a word (ignore, auto-apply) or term (terms) from a list.',
-  inputSchema: { list, language, word: z.string().optional(), term: z.string().optional() },
+  description: 'Removes a word or phrase from a list.',
+  inputSchema: { list, language, word: z.string() },
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
 }, (a) => call('POST', `/lists/${a.list}/remove`, { body: a }));
 

@@ -3,7 +3,7 @@
  * Plugin Name: Splecheh - WordPress spellcheck plugin
  * Plugin URI:  https://github.com/lauzis/splecheh
  * Description: Run spell check on all articles and post types to find spelling errors.
- * Version:     0.31.1
+ * Version:     0.32.0
  * Author:      Aivars Lauzis
  * Text Domain: splecheh
  * License:     MIT
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SPLECHEH_VERSION', '0.31.1' );
+define( 'SPLECHEH_VERSION', '0.32.0' );
 define( 'SPLECHEH_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SPLECHEH_PLUGIN_FILE', __FILE__ );
 
@@ -42,7 +42,6 @@ require_once SPLECHEH_DIR . 'classes/Notification.php';
 require_once SPLECHEH_DIR . 'classes/NotificationManager.php';
 require_once SPLECHEH_DIR . 'classes/IgnoreList.php';
 require_once SPLECHEH_DIR . 'classes/AutoApplyList.php';
-require_once SPLECHEH_DIR . 'classes/TermIgnoreList.php';
 require_once SPLECHEH_DIR . 'classes/ContentSplitter.php';
 require_once SPLECHEH_DIR . 'classes/SpellCheckReport.php';
 require_once SPLECHEH_DIR . 'classes/SplechehCron.php';
@@ -55,6 +54,9 @@ require_once SPLECHEH_DIR . 'classes/RestController.php';
 Splecheh_RestController::init();
 
 add_filter( 'cron_schedules', [ 'Splecheh_Cron', 'cron_schedules' ] );
+// The Term Ignore List was merged into the Ignore List in 0.32.0.
+add_action( 'init', [ 'Splecheh_IgnoreList', 'migrate_terms' ] );
+
 add_action( Splecheh_Cron::HOOK, [ 'Splecheh_Cron', 'run_batch' ] );
 add_action( Splecheh_InterpunctionCron::HOOK, [ 'Splecheh_InterpunctionCron', 'run_batch' ] );
 
@@ -203,15 +205,6 @@ function splecheh_register_menu(): void {
 		'edit_posts',
 		'splecheh-auto-apply-list',
 		'splecheh_page_auto_apply_list'
-	);
-
-	add_submenu_page(
-		'splecheh',
-		__( 'Term Ignore List', 'splecheh' ),
-		__( 'Term Ignore List', 'splecheh' ),
-		'edit_posts',
-		'splecheh-term-ignore-list',
-		'splecheh_page_term_ignore_list'
 	);
 
 	add_submenu_page(
@@ -521,10 +514,6 @@ function splecheh_page_ignore_list(): void {
 
 function splecheh_page_auto_apply_list(): void {
 	require_once SPLECHEH_DIR . 'templates/auto-apply-list.php';
-}
-
-function splecheh_page_term_ignore_list(): void {
-	require_once SPLECHEH_DIR . 'templates/term-ignore-list.php';
 }
 
 function splecheh_page_split_test(): void {

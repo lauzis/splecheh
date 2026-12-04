@@ -2,6 +2,14 @@
 
 Every release, newest first. The README repeats only the most recent entry.
 
+## --- 0.32.0 ---
+- **One Ignore List for words and phrases.** The Term Ignore List is gone: its phrases now sit on the Ignore List, which takes either. A word ("gimp") is never flagged in a post of that language; a phrase ("Steam Deck") stops its words being flagged where the whole phrase is in the sentence, as terms did. Which one an entry is follows from its number of words, so a single word can no longer end up among the phrases, where it did nothing: `is_term_ignored()` skips one-word entries, so single words added as terms (on this site e.g. "gimp", "obs", "photoshop") were still flagged.
+- On the first request after the update `Splecheh_IgnoreList::migrate_terms()` (on `init`) moves every entry of the old `splecheh_term_ignore_list` option onto `splecheh_ignore_list` and deletes the old option.
+- Entries are normalised the same way for both (lowercase, whitespace collapsed), also when removing, so "Steam  Deck" and "steam deck" are one entry.
+- REST: `/lists/terms` is removed; `/lists/ignore/add` and `/remove` take a word or a phrase in `word`. MCP: `get_list`, `add_to_list` and `remove_from_list` no longer have the `terms` list or the `term` field.
+- Admin: the Term Ignore List page is removed; the Ignore List page explains words and phrases. Help page and README updated.
+- Tests: new `IgnoreListTest` (normalising, word/phrase split, language scope, removal, migration); `TermIgnoreListTest` removed.
+
 ## --- 0.31.1 ---
 - Fixed the **auto-apply list damaging posts**. `Splecheh_SpellCheckReport::replace_all_occurrences()` (used by every spell check's auto-apply and by "Fix everywhere") ran its word replacement over the raw post HTML, so it also rewrote link and image addresses, other attributes, and the JSON data of blocks. On this site `lego` -> `LEGO` changed more than 20 store and affiliate links (`/store/lego-batman` -> `/store/LEGO-batman`), `lidz` -> `līdz` the slugs of internal links, and `minetest` -> `Luanti (Minetest)` image file paths, a download link and an internal link. It now changes visible prose only: tags, comments (block delimiters and their data), shortcodes, `<pre>`/`<code>`/`<script>`/`<style>` and addresses or file names written in the text are masked first (`mask_for_replacement()`, built on `mask_non_prose()`).
 - Fixed a **replacement that contains its own word wrapping itself again on every run**: `minetest` -> `Luanti (Minetest)` leaves "Minetest" behind, which the next check flagged and replaced again, until one post read "Luanti (Luanti (Luanti (… (Minetest))))" eleven levels deep. An occurrence that already lies inside the replacement text (same position and length, exact case) is now skipped. Exact case keeps case-only pairs such as `pdf` -> `PDF` fixing "pdf". Seven new tests in `ReplaceAllOccurrencesTest`.

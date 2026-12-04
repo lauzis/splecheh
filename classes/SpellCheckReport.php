@@ -460,21 +460,20 @@ class Splecheh_SpellCheckReport {
 	}
 
 	/**
-	 * Drops errors that are part of a globally-ignored, language-scoped multi-word
-	 * term (e.g. "Steam Deck", "Lego Batman"). Aspell flags each word of such a term
+	 * Drops errors that are part of a phrase on the language's ignore list
+	 * (e.g. "Steam Deck", "Lego Batman"). Aspell flags each word of such a term
 	 * separately ("Steam", "Deck"); an error is dropped when the flagged word is one
 	 * of a listed term's words AND the word's sentence (the report excerpt) contains
 	 * every word of that term. Partial appearances of a term are still flagged.
 	 *
-	 * The term list is looked up by the post's resolved language code, the same way
-	 * as the ignore/auto-apply lists, so a term never suppresses words in another
-	 * language.
+	 * The list is looked up by the post's resolved language code, so a phrase never
+	 * suppresses words in another language.
 	 *
 	 * @param array[] $errors
 	 * @return array[]
 	 */
 	private static function filter_term_ignored( array $errors, string $language ): array {
-		$terms = Splecheh_TermIgnoreList::get_terms( $language );
+		$terms = Splecheh_IgnoreList::get_terms( $language );
 		if ( empty( $terms ) ) {
 			return $errors;
 		}
@@ -507,8 +506,7 @@ class Splecheh_SpellCheckReport {
 			$term_words = preg_split( '/\s+/u', trim( (string) $term ) ) ?: [];
 			$term_words = array_values( array_filter( $term_words, static fn( $w ) => $w !== '' ) );
 			if ( count( $term_words ) < 2 ) {
-				// A term must span at least two words to be meaningful here; a single-word
-				// entry belongs on the plain ignore list, not the term list.
+				// A single word is ignored everywhere by filter_ignored_words().
 				continue;
 			}
 

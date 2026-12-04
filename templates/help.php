@@ -165,7 +165,7 @@ ollama pull qwen2.5:7b</pre>
 		<tbody>
 			<tr>
 				<td><strong><?php esc_html_e( 'Editor (recommended)', 'splecheh' ); ?></strong></td>
-				<td><?php esc_html_e( 'Everything except "Run now" of a background batch: list and read posts, run both checks, fix and ignore issues on any post, edit the Ignore, Auto-Apply and Term Ignore lists, take and submit interpunction tasks.', 'splecheh' ); ?></td>
+				<td><?php esc_html_e( 'Everything except "Run now" of a background batch: list and read posts, run both checks, fix and ignore issues on any post, edit the Ignore and Auto-Apply lists, take and submit interpunction tasks.', 'splecheh' ); ?></td>
 			</tr>
 			<tr>
 				<td><?php esc_html_e( 'Administrator', 'splecheh' ); ?></td>
@@ -224,7 +224,7 @@ chmod 600 <?php echo esc_html( $splecheh_cfg ); ?></pre>
 		<li><?php esc_html_e( 'fix_issues — the Fix and "Fix everywhere" buttons; without a replacement the suggestion is used. Changes the post.', 'splecheh' ); ?></li>
 		<li><?php esc_html_e( 'ignore_issues — "Ignore in post", or "Ignore always" for the post\'s language.', 'splecheh' ); ?></li>
 		<li><?php esc_html_e( 'mark_complete — the "Mark complete" button.', 'splecheh' ); ?></li>
-		<li><?php esc_html_e( 'get_list, add_to_list, remove_from_list — the Ignore, Auto-Apply and Term Ignore lists.', 'splecheh' ); ?></li>
+		<li><?php esc_html_e( 'get_list, add_to_list, remove_from_list — the Ignore list (words and phrases) and the Auto-Apply list.', 'splecheh' ); ?></li>
 		<li><?php esc_html_e( 'run_background_batch — "Run now" of a background task (administrators only).', 'splecheh' ); ?></li>
 		<li><?php esc_html_e( 'get_next_interpunction_task, submit_interpunction_task — see below.', 'splecheh' ); ?></li>
 	</ul>
@@ -258,9 +258,9 @@ POST /posts/{id}/{check}/fix          {"items": [{"index": 0, "replacement": "�
                                       interpunction: {"items": [{"index": 0, "fixed": "…"}]}
 POST /posts/{id}/{check}/ignore       {"indices": [0, 2], "scope": "post|language"}
 POST /posts/{id}/{check}/complete
-GET  /lists/{ignore|auto-apply|terms}?language=
-POST /lists/{list}/add                {"language": "lv", "word": "…", "replacement": "…", "term": "…"}
-POST /lists/{list}/remove             {"language": "lv", "word": "…", "term": "…"}
+GET  /lists/{ignore|auto-apply}?language=
+POST /lists/{list}/add                {"language": "lv", "word": "…", "replacement": "…"}
+POST /lists/{list}/remove             {"language": "lv", "word": "…"}
 POST /background/{check}/run
 GET  /interpunction/next?post_id=
 POST /posts/{id}/interpunction/submit {"token": "…", "changes": [{"index": 1, "fixed": "…", "explanation": "…"}], "model": "…"}</pre>
