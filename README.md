@@ -7,11 +7,14 @@ A WordPress plugin that runs spell checks across all articles and post types to 
 Editors and content managers who need to maintain writing quality across a WordPress site without reviewing each post individually.
 
 ## What it does
-- Scans all posts and custom post types for spelling errors.
+- Scans all posts and custom post types for spelling errors, per post language (Polylang / WPML aware), with Aspell.
 - Flags double spaces (runs of 2+ spaces/tabs between words) in the same pass — invisible in the rendered page, but noise in the source.
-- Lists all spellcheck issues in a central admin view.
-- Admin menu accessible to editors (and above).
+- Lists all spellcheck issues in a central admin view; a Details page per post to fix, ignore or mark issues complete.
+- Per-language **Ignore List** (words and phrases) and **Auto-Apply List** (word → replacement, fixed on every check).
+- Background checks via WP-Cron, a dashboard widget with totals, and daily logs.
 - Optional Interpunction Check: uses an LLM to fix punctuation and capitalization, sentence by sentence (see below).
+- A REST API and an MCP server, so scripts and AI agents can do all of the above (see below).
+- Admin menu accessible to editors (and above).
 
 ## How It Works
 
@@ -50,7 +53,7 @@ A fix always edits the raw `post_content` — inline formatting survives because
 ```mermaid
 flowchart TD
     F1[Details: Fix one occurrence] --> R1[replace_occurrence<br/>locate via excerpt, replace 1]
-    F2[Auto-Apply list match on a run] --> R2[replace_all_occurrences<br/>every whole-word match]
+    F2[Auto-Apply match on a run,<br/>or Details: Fix everywhere] --> R2[replace_all_occurrences<br/>every whole-word match<br/>in visible text]
     F3[Interpunction: Fix a sentence] --> R3[apply_fix<br/>literal, then whitespace-flexible]
     F4[Details: Fix a whitespace run] --> R4[replace_whitespace_run<br/>literal, first occurrence]
     R1 --> WP[(wp_update_post<br/>or report JSON update)]
@@ -69,11 +72,13 @@ flowchart TD
 
 Locating the text is the fragile part, so nothing is marked resolved on faith. `replace_occurrence()`, `apply_fix()` and `replace_whitespace_run()` all return `null` when the text isn't in the content any more, and after the write `find_unapplied_fixes()` re-reads the post and confirms each fix survived saving (kses, other plugins' content filters). Anything that fails either check stays unresolved and is reported on the Details page.
 
+`replace_all_occurrences()` changes visible text only. Tags and their attributes (link and image addresses), HTML comments (block delimiters and their JSON data), shortcodes, `<pre>`/`<code>`/`<script>`/`<style>` and addresses or file names written in the text are masked first (`mask_for_replacement()`), so `lego → LEGO` never rewrites `/store/lego-batman`. A match that already lies inside the replacement text is skipped, so a replacement containing its own word (`minetest → Luanti (Minetest)`) is not wrapped again on every run.
+
 `apply_fix()` matches whitespace-flexibly on purpose: report sentences come from the splitter with every whitespace run collapsed to one space, so a literal search would miss a paragraph containing a double space or a line break mid-sentence. A sentence broken up by inline markup (`<strong>`, `<a>`) is still not matched — writing plain text back over markup would destroy it — and is reported as unapplied.
 
 ### Spell Check (`Splecheh_SpellCheckReport::run`)
 
-Content is flattened via the splitter, checked against Aspell/pspell, then passed through the auto-apply and the three ignore filters **in this order** before a JSON report is written to `wp-content/uploads/splecheh/` and the unresolved count is stored in post meta.
+Content is flattened via the splitter and checked against Aspell/pspell. The misspellings then go through the auto-apply list, the phrase filter, the double-space check and the word filters **in this order** before a JSON report is written to `wp-content/uploads/splecheh/` and the unresolved count is stored in post meta. Double spaces are looked for in the raw content (the plain text has them collapsed), re-read after auto-apply so its edits are included.
 
 ```mermaid
 flowchart TD
@@ -85,10 +90,15 @@ flowchart TD
     E -->|no| ERR[friendly missing-wordlist error]
     E -->|yes| F[misspelled words<br/>+ suggestions + example sentence]
     F --> G[apply_auto_fixes:<br/>replace + drop + audit log]
-    G --> H[filter_ignored_words:<br/>per-post meta + global list]
-    H --> I[filter_term_ignored:<br/>multi-word terms]
-    I --> R[save_report JSON]
-    Z --> R
+    G --> I[filter_term_ignored:<br/>phrases on the ignore list]
+    I --> W{Double Spaces<br/>setting}
+    Z --> W
+    W -->|report| W1[find_whitespace_issues:<br/>add whitespace rows]
+    W -->|fix| W2[collapse_whitespace_runs<br/>+ audit log]
+    W -->|off| H
+    W1 --> H
+    W2 --> H
+    H[filter_ignored_words:<br/>per-post meta + words on the list] --> R[save_report JSON]
     R --> M[(post meta:<br/>checked_at, version, issue_count)]
 
     classDef ext fill:#6d28d9,color:#fff
@@ -97,19 +107,19 @@ flowchart TD
     classDef output fill:#0075ca,color:#fff
     class D ext
     class M store
-    class G act
+    class G,W2 act
     class R output
 ```
 
 ### Auto-Apply List (`Splecheh_AutoApplyList`)
 
-A global, language-scoped store of `word → replacement` pairs (`splecheh_auto_apply_list` option), keyed by the post's resolved language code (Polylang → WPML → Settings/locale fallback). Entries are added from the Details page's "Fix everywhere in {language}" action or the Settings > Auto-Apply List page. On each run, a matching misspelling is rewritten everywhere in the post, dropped from the report, and recorded in a **separate** `auto-apply-YYYY-MM-DD.log` audit log — applied on the next run/re-run/cron pass, not retroactively.
+A global, language-scoped store of `word → replacement` pairs (`splecheh_auto_apply_list` option), keyed by the post's resolved language code (Polylang → WPML → Settings/locale fallback). Entries are added from the Details page's "Fix everywhere in {language}" action, the Splecheh > Auto-Apply List page, or the REST/MCP `add_to_list`. On each run, a matching misspelling is rewritten everywhere in the post's visible text (see *Writing Fixes Back*), dropped from the report, and recorded in a **separate** `auto-apply-YYYY-MM-DD.log` audit log — applied on the next run/re-run/cron pass, not retroactively.
 
 ```mermaid
 flowchart TD
     subgraph Add
       A1[Details: Fix everywhere in language] --> S[(splecheh_auto_apply_list<br/>option, per language)]
-      A2[Settings: Add an entry] --> S
+      A2[Auto-Apply List page: Add] --> S
     end
     subgraph Run
       B[flagged word on a run] --> C{lowercased word<br/>in pairs for this language?}
@@ -127,31 +137,34 @@ flowchart TD
     class D act
 ```
 
-### The Three Ignore Mechanisms
+### The Ignore Mechanisms
 
-All three filter errors during a spell check run and are language-scoped, but they differ in reach:
+Both filter errors during a spell check run and are language-scoped, but they differ in reach:
 
 - **Per-post ignore** — `_splecheh_ignored_words` post meta; only affects that one post ("Ignore in post").
-- **Global ignore list** — `splecheh_ignore_list` option, per language; affects every post in that language ("Ignore always" / Settings > Ignore List).
-- **Term ignore list** — `splecheh_term_ignore_list` option, per language, for multi-word terms (e.g. "Steam Deck"). Aspell flags each word separately, so an error is only dropped when the flagged word is part of a listed term **and** the word's sentence contains every word of that term (a partial appearance is still flagged).
+- **Ignore list** — `splecheh_ignore_list` option, per language ("Ignore always" / Splecheh > Ignore List). Each entry is a word or a phrase:
+  - a **word** ("gimp") is never flagged in a post of that language;
+  - a **phrase** ("Steam Deck") stops its words being flagged where the whole phrase is in the sentence. Aspell flags each word separately, so an error is dropped when the flagged word is one of the phrase's words **and** the sentence contains every word of it; "Deck" on its own is still flagged.
+
+Until 0.32.0 phrases had their own Term Ignore List (`splecheh_term_ignore_list`); it is merged into the Ignore List on the first request after the update.
 
 ```mermaid
 flowchart TD
     E[flagged word + example sentence] --> A{word in per-post<br/>ignored list?}
     A -->|yes| DROP[drop from report]
-    A -->|no| B{word in global<br/>ignore list for language?}
+    A -->|no| B{word on the ignore list<br/>for language?}
     B -->|yes| DROP
-    B -->|no| C{word part of a listed term<br/>AND full term present<br/>in the sentence?}
+    B -->|no| C{word part of a listed phrase<br/>AND full phrase present<br/>in the sentence?}
     C -->|yes| DROP
     C -->|no| KEEP[keep as report error]
 
     M1[(_splecheh_ignored_words<br/>post meta)] -.-> A
     M2[(splecheh_ignore_list<br/>option)] -.-> B
-    M3[(splecheh_term_ignore_list<br/>option)] -.-> C
+    M2 -.-> C
 
     classDef store fill:#6d28d9,color:#fff
     classDef output fill:#0075ca,color:#fff
-    class M1,M2,M3 store
+    class M1,M2 store
     class KEEP,DROP output
 ```
 
@@ -188,6 +201,17 @@ flowchart TD
     class M store
     class R,PART output
 ```
+
+## Spell Check
+Settings (Settings > Spell Check):
+- **Post Types to Spellcheck** — which post types are checked (Posts and Pages by default).
+- **Spell Check Language** — the language code used when a post's language can't be resolved (no Polylang/WPML); defaults to the site language. With Polylang or WPML each post is checked in its own language, and every list is per language.
+- **Ignore Shortcodes** — on by default; shortcode literals are left out of the check.
+- **Invalidate Spell Check on Plugin Version Change** — a report made by another plugin version counts as outdated, so the background check re-checks every post after an update (in addition to posts edited since their check).
+- **Double Spaces** — `Report as issues` (default), `Fix automatically on every run` (collapsed and noted in the auto-apply log), or `Don't check`.
+- **Background Spell Check** — Enable, Schedule Interval (default every hour) and Batch Size (default 50 posts per run): a WP-Cron task that checks posts never checked or outdated. "Run now" on the Spell Check page runs one batch at once. See the Help page for a real cron job.
+
+Admin pages (menu **Splecheh**, for editors and above): **Spell Check** (all posts with their state, Run Now / Re-run, bulk runs) and its **Details** page per post (Fix, Fix everywhere, Ignore in post, Ignore always, Mark complete), **Interpunction Check** (when enabled), **Ignore List**, **Auto-Apply List**, **Split Test** (previews how a post is split into chunks; changes nothing), **Logs** (daily logs, including the separate auto-apply log) and **Help**. A **dashboard widget** shows the totals: spelling errors, posts with errors and ignored words.
 
 ## Interpunction Check
 Interpunction Check is a separate, opt-in feature (Settings > Interpunction Check, disabled by default) that reviews punctuation and capitalization using an LLM instead of a dictionary — sentence by sentence, with the same Run Now/Re-run, report/status tracking, and Details page (Fix / Ignore in post / Mark Complete) as Spell Check. There is no "Ignore always" here — unlike a misspelled word, a flagged sentence won't recur verbatim in another post.
@@ -242,6 +266,72 @@ sudo apt-get install aspell-<language-code>
 
 For example, `sudo apt-get install aspell-lv` installs the Latvian dictionary. Available packages vary by OS; on Debian/Ubuntu, search with `apt-cache search aspell-`.
 
+## REST API and MCP server
+Everything the admin screens do is also under `/wp-json/splecheh/v1/`, for scripts and AI agents, and `mcp/` holds an MCP server that exposes it as tools for Claude Code, Claude Desktop or any other MCP client. The admin **Help** page (Splecheh > Help > REST API and MCP Server) has the same guide with this site's own URLs and paths filled in.
+
+### How it works
+- The MCP server is a small Node program. It does not run on the website: the AI client starts it on the computer the agent works on and talks to it over stdio.
+- The agent never logs in. The MCP server does, on its behalf: every tool call becomes a REST request signed with a WordPress username and **Application Password** from its config file.
+- WordPress treats those requests like that user working in the admin: the same capability checks, the same code as the buttons (`Splecheh_Actions` is shared by the admin-ajax handlers and the REST routes), revisions under that user's name, the usual Splecheh logs. Revoking the Application Password switches the agent off.
+
+### Which user and role
+Use a **separate user** for the agent (e.g. `splecheh-bot`), so its edits are recognisable in revisions and it can be switched off on its own.
+
+| Role | What the agent can do |
+|---|---|
+| **Editor (recommended)** | Everything except running a background batch: list and read posts, run both checks, fix and ignore issues on any post, edit the ignore / auto-apply lists, take and submit interpunction tasks. |
+| Administrator | Also "Run now" of a background batch. Only needed for that: an administrator's Application Password can change anything on the site through the REST API. |
+| Author / Contributor | Not suitable: only their own posts. |
+
+Routes check `edit_posts` to look and to edit the lists, `edit_post` for the post they act on, and `manage_options` for a background batch. Fixes are written into published posts at once, like the Fix button; submitted interpunction results never change a post on their own.
+
+### Setup
+1. Create the user with the Editor role (Users > Add New).
+2. In its profile, under **Application Passwords**, add one (e.g. "Splecheh MCP") and copy it — it is shown once. Application Passwords need HTTPS (or environment type `local`); a security or 2FA plugin may have switched them off.
+3. On the agent's computer (Node 18+): `cd mcp && npm install`.
+4. Put the login in a file only you can read:
+   ```bash
+   mkdir -p ~/.config/splecheh-mcp
+   echo '{"url": "https://example.com", "username": "splecheh-bot", "password": "xxxx xxxx xxxx xxxx xxxx xxxx"}' > ~/.config/splecheh-mcp/example.com.json
+   chmod 600 ~/.config/splecheh-mcp/example.com.json
+   ```
+   `SPLECHEH_URL`, `SPLECHEH_USERNAME` and `SPLECHEH_APP_PASSWORD` work instead of the file. Keep the password out of git.
+5. Register it (Claude Code; other clients take the same command and variable):
+   ```bash
+   claude mcp add splecheh -e SPLECHEH_CONFIG=~/.config/splecheh-mcp/example.com.json -- node /path/to/splecheh/mcp/server.js
+   ```
+   One server per site (`splecheh-live`, `splecheh-local`, …), each with its own config file.
+6. Ask the agent for the Splecheh status. `HTTP 401`: wrong username or password. `HTTP 403`: the role may not do that.
+7. After updating the plugin, restart the MCP server in the client (Claude Code: `/mcp` → reconnect) so it loads the new tool definitions; run `npm install` again if `mcp/package.json` changed.
+
+### Tools
+`splecheh_status`, `list_posts`, `get_post`, `run_check`, `fix_issues`, `ignore_issues`, `mark_complete`, `get_list`, `add_to_list`, `remove_from_list`, `run_background_batch`, `get_next_interpunction_task`, `submit_interpunction_task`.
+
+### Letting an agent do the Interpunction Check
+Instead of the site calling the configured LLM, the agent can check posts itself (Interpunction Check must be enabled; the Type setting does not matter):
+1. `get_next_interpunction_task` hands out the next post from the background task's queue (never checked or outdated, with a clean Spell Check when that is required), or a named post, as numbered sentences with instructions and a token. The post is reserved for that agent for 30 minutes.
+2. `submit_interpunction_task` sends back only the sentences that need a fix (`index`, the whole corrected `fixed` sentence, `explanation`); an empty list means the post is fine.
+3. Splecheh saves it as the post's report (provider `agent`, the model the agent names). The post is not changed: the issues wait on the Interpunction Details page, or for `fix_issues`.
+4. An answer to a post edited after the task was handed out is refused (409), so a fix is never matched to the wrong sentence.
+
+### REST routes
+| Route | What it does |
+|---|---|
+| `GET /status` | Settings, totals and the background tasks |
+| `GET /posts?check=&status=&search=&post_type=&per_page=&page=` | Posts with their check state; `status` is `issues` (default, most issues first), `clean`, `checked`, `unchecked` or `any` |
+| `GET /posts/{id}` | The post's issues for both checks, each with its `index` |
+| `POST /posts/{id}/{check}/run` | Runs the check now (`check` is `spellcheck` or `interpunction`) |
+| `POST /posts/{id}/{check}/fix` | `{"items": [{"index": 0, "replacement": "…"}]}` (spellcheck) or `[{"index": 0, "fixed": "…"}]` (interpunction); left out, the suggestion is used. `"everywhere": true` is "Fix everywhere" |
+| `POST /posts/{id}/{check}/ignore` | `{"indices": [0, 2]}`; spellcheck also takes `"scope": "language"` ("Ignore always") |
+| `POST /posts/{id}/{check}/complete` | "Mark complete" |
+| `GET /lists/{ignore\|auto-apply}?language=` | A list, per language |
+| `POST /lists/{list}/add`, `/remove` | `{"language": "lv", "word": "…"}` (ignore: a word or a phrase; + `"replacement"` for auto-apply) |
+| `POST /background/{check}/run` | One background batch now (administrators) |
+| `GET /interpunction/next?post_id=` | The next post waiting for an interpunction check, for an agent to check itself |
+| `POST /posts/{id}/interpunction/submit` | The agent's answer: `{"token": "…", "changes": [{"index": 1, "fixed": "…", "explanation": "…"}], "model": "…"}` |
+
+Issue indexes point into the saved report, and a run replaces the report: read the post again after a run before fixing. `mcp/` is a development tool: leave it out of release builds.
+
 ## Support
 This is a free, open-source plugin. Support is limited and provided on a best-effort basis.
 
@@ -255,7 +345,10 @@ Run `composer install` to pull in dev dependencies (PHPUnit), then `composer tes
 ## Change log
 Only the most recent release is listed here — see [CHANGELOG.md](CHANGELOG.md) for the full history.
 
-### --- 0.30.1 ---
-- Added a **"Send a test message" button** beside the Slack webhook field. It posts to whatever is in the field, saved or not, waits for Slack's answer and reports it — log traffic is fire-and-forget, so a webhook Slack rejects otherwise fails silently, and the settings page had no way to tell you.
+### --- 0.32.1 ---
+- **Documentation brought up to date with the code.** README: the Spell Check flow diagram now shows the real order in `Splecheh_SpellCheckReport::run()` (auto-apply → phrase filter → double-space check → word filters; it had the word filter before the phrases and no double-space step); *Writing Fixes Back* and *Auto-Apply List* say that `replace_all_occurrences()` changes visible text only and never re-wraps its own replacement (0.31.1); a new **Spell Check** section lists its settings, the admin pages, the dashboard widget and the logs; *What it does* mentions the lists, background checks and the REST API / MCP server; the Auto-Apply List page is under the Splecheh menu, not Settings.
+- Help page (`templates/help.php`): the Spell Check part had only the double spaces; it now has **Settings** and **Ignore List and Auto-Apply List** (words vs phrases, what auto-apply changes, and a warning that a wrong pair changes every post of the language). Interpunction settings gained the three that were missing (Local Model, Sentence Chunk Size, Background Interpunction Check).
+- MCP setup (README and Help): restart the MCP server in the client after a plugin update, so it loads changed tool definitions (0.32.0 removed the `terms` list).
+- No code changes. With "Invalidate Spell Check on Plugin Version Change" on, the version bump makes the background task re-check every post, which also brings their reports in line with the merged Ignore List.
 
 > This project is maintained with the assistance of [Claude Code](https://claude.ai/code) and [CodeRabbit](https://coderabbit.ai).

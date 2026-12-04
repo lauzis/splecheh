@@ -31,9 +31,13 @@ $default_language = function_exists( 'splecheh_get_language_code' ) ? splecheh_g
 ?>
 <div class="wrap">
 	<h1><?php esc_html_e( 'Ignore List', 'splecheh' ); ?></h1>
-	<p><?php esc_html_e( 'Words added via "Ignore always" on the Spell Check Details page, plus any added manually below. Lists are scoped per language.', 'splecheh' ); ?></p>
+	<p><?php esc_html_e( 'Words and phrases spell check should not flag, per language: added with "Ignore always" on the Spell Check Details page, or below.', 'splecheh' ); ?></p>
+	<ul style="list-style:disc;padding-left:20px;">
+		<li><?php esc_html_e( 'A word (e.g. "gimp") is never flagged in a post of that language.', 'splecheh' ); ?></li>
+		<li><?php esc_html_e( 'A phrase (e.g. "Steam Deck") stops its words being flagged where the whole phrase is in the sentence. Spell check looks at one word at a time, so it flags "Steam" and "Deck" separately; "Deck" on its own elsewhere is still flagged.', 'splecheh' ); ?></li>
+	</ul>
 
-	<h2><?php esc_html_e( 'Add a word', 'splecheh' ); ?></h2>
+	<h2><?php esc_html_e( 'Add a word or phrase', 'splecheh' ); ?></h2>
 	<form method="post">
 		<?php wp_nonce_field( 'splecheh_add_ignored' ); ?>
 		<label>
@@ -41,16 +45,16 @@ $default_language = function_exists( 'splecheh_get_language_code' ) ? splecheh_g
 			<input type="text" name="language" value="<?php echo esc_attr( $default_language ); ?>" size="6" required>
 		</label>
 		<label>
-			<?php esc_html_e( 'Word', 'splecheh' ); ?>
-			<input type="text" name="word" value="" size="40" placeholder="teh" required>
+			<?php esc_html_e( 'Word or phrase', 'splecheh' ); ?>
+			<input type="text" name="word" value="" size="40" placeholder="Steam Deck" required>
 		</label>
 		<button type="submit" name="splecheh_add_ignored" value="1" class="button button-primary">
-			<?php esc_html_e( 'Add Word', 'splecheh' ); ?>
+			<?php esc_html_e( 'Add', 'splecheh' ); ?>
 		</button>
 	</form>
 
 	<?php if ( empty( $ignore_list ) ) : ?>
-		<p><?php esc_html_e( 'No words have been globally ignored yet.', 'splecheh' ); ?></p>
+		<p><?php esc_html_e( 'No words or phrases have been ignored yet.', 'splecheh' ); ?></p>
 	<?php endif; ?>
 
 	<?php foreach ( $ignore_list as $language => $words ) :
@@ -63,7 +67,7 @@ $default_language = function_exists( 'splecheh_get_language_code' ) ? splecheh_g
 		<table class="wp-list-table widefat striped" style="max-width:500px;">
 			<thead>
 				<tr>
-					<th><?php esc_html_e( 'Word', 'splecheh' ); ?></th>
+					<th><?php esc_html_e( 'Word or phrase', 'splecheh' ); ?></th>
 					<th><?php esc_html_e( 'Actions', 'splecheh' ); ?></th>
 				</tr>
 			</thead>

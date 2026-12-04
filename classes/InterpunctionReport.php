@@ -62,6 +62,44 @@ class Splecheh_InterpunctionReport {
 	}
 
 	/**
+	 * Saves a check that was done outside the plugin — by an agent through the
+	 * REST API (GET /interpunction/next, POST .../interpunction/submit) — as the
+	 * post's report, exactly as a run with the configured backend would.
+	 *
+	 * $changes are only the sentences that need a fix, by their index in
+	 * split_content_into_sentences() of the post as it is now; the caller has
+	 * made sure the post has not changed since those sentences were handed out.
+	 *
+	 * @param array<int, array{index: int, fixed: string, explanation?: string}> $changes
+	 * @return array|WP_Error The report.
+	 */
+	public static function save_external( int $post_id, array $changes, string $model ) {
+		$post = get_post( $post_id );
+		if ( ! $post ) {
+			return new WP_Error( 'invalid_post', __( 'Post not found.', 'splecheh' ) );
+		}
+
+		$sentences = self::split_content_into_sentences( $post->post_content, splecheh_ignore_shortcodes_enabled() );
+		$results   = [];
+
+		foreach ( $changes as $change ) {
+			$index = isset( $change['index'] ) ? (int) $change['index'] : -1;
+			if ( ! isset( $sentences[ $index ] ) ) {
+				return new WP_Error( 'invalid_index', sprintf( 'No sentence %d: the post has %d.', $index, count( $sentences ) ) );
+			}
+			$results[] = [
+				'original'    => $sentences[ $index ],
+				'fixed'       => (string) ( $change['fixed'] ?? '' ),
+				'explanation' => (string) ( $change['explanation'] ?? '' ),
+			];
+		}
+
+		$chunks = count( $sentences ) > 0 ? 1 : 0;
+
+		return self::finish_run( $post_id, $post, splecheh_get_language_code( $post_id ), $results, $chunks, $chunks, 0.0, count( $sentences ), 'agent', $model );
+	}
+
+	/**
 	 * Pulls the partial-progress data attached by Splecheh_InterpunctionBackend::check()
 	 * to a chunk failure, if any. Returns null when there's nothing to salvage (e.g. a
 	 * single-call, non-chunked failure), in which case the caller should save nothing.
@@ -85,7 +123,7 @@ class Splecheh_InterpunctionReport {
 	 * @param array[] $results
 	 * @return array|WP_Error
 	 */
-	private static function finish_run( int $post_id, WP_Post $post, string $language, array $results, int $chunks_processed, int $chunks_total, float $duration_seconds = 0.0, int $sentence_count = 0 ) {
+	private static function finish_run( int $post_id, WP_Post $post, string $language, array $results, int $chunks_processed, int $chunks_total, float $duration_seconds = 0.0, int $sentence_count = 0, ?string $provider = null, ?string $model = null ) {
 		$issues = self::filter_ignored_sentences( $post_id, self::build_issues( $results ) );
 
 		$report = [
@@ -93,8 +131,8 @@ class Splecheh_InterpunctionReport {
 			'post_title'       => $post->post_title,
 			'checked_at'       => gmdate( 'c' ),
 			'language'         => $language,
-			'provider'         => Splecheh_InterpunctionBackend::get_type(),
-			'model'            => Splecheh_InterpunctionBackend::get_model_label(),
+			'provider'         => $provider ?? Splecheh_InterpunctionBackend::get_type(),
+			'model'            => $model ?? Splecheh_InterpunctionBackend::get_model_label(),
 			'sentence_count'   => $sentence_count,
 			'chunks_processed' => $chunks_processed,
 			'chunks_total'     => $chunks_total,

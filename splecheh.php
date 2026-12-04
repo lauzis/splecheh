@@ -3,7 +3,7 @@
  * Plugin Name: Splecheh - WordPress spellcheck plugin
  * Plugin URI:  https://github.com/lauzis/splecheh
  * Description: Run spell check on all articles and post types to find spelling errors.
- * Version:     0.30.1
+ * Version:     0.32.1
  * Author:      Aivars Lauzis
  * Text Domain: splecheh
  * License:     MIT
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SPLECHEH_VERSION', '0.30.1' );
+define( 'SPLECHEH_VERSION', '0.32.1' );
 define( 'SPLECHEH_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SPLECHEH_PLUGIN_FILE', __FILE__ );
 
@@ -42,15 +42,21 @@ require_once SPLECHEH_DIR . 'classes/Notification.php';
 require_once SPLECHEH_DIR . 'classes/NotificationManager.php';
 require_once SPLECHEH_DIR . 'classes/IgnoreList.php';
 require_once SPLECHEH_DIR . 'classes/AutoApplyList.php';
-require_once SPLECHEH_DIR . 'classes/TermIgnoreList.php';
 require_once SPLECHEH_DIR . 'classes/ContentSplitter.php';
 require_once SPLECHEH_DIR . 'classes/SpellCheckReport.php';
 require_once SPLECHEH_DIR . 'classes/SplechehCron.php';
 require_once SPLECHEH_DIR . 'classes/InterpunctionBackend.php';
 require_once SPLECHEH_DIR . 'classes/InterpunctionReport.php';
 require_once SPLECHEH_DIR . 'classes/InterpunctionCron.php';
+require_once SPLECHEH_DIR . 'classes/Actions.php';
+require_once SPLECHEH_DIR . 'classes/RestController.php';
+
+Splecheh_RestController::init();
 
 add_filter( 'cron_schedules', [ 'Splecheh_Cron', 'cron_schedules' ] );
+// The Term Ignore List was merged into the Ignore List in 0.32.0.
+add_action( 'init', [ 'Splecheh_IgnoreList', 'migrate_terms' ] );
+
 add_action( Splecheh_Cron::HOOK, [ 'Splecheh_Cron', 'run_batch' ] );
 add_action( Splecheh_InterpunctionCron::HOOK, [ 'Splecheh_InterpunctionCron', 'run_batch' ] );
 
@@ -64,7 +70,10 @@ add_action(
 		}
 		\Carbon_Fields\Carbon_Fields::boot();
 
-		if ( ! \Composer\InstalledVersions::isInstalled( 'tigitz/php-spellchecker' ) ) {
+		// Probe the class, not Composer\InstalledVersions: that class is shared by
+		// every plugin, and when another one (e.g. WPML) loads a Composer 1
+		// ClassLoader first it only sees that plugin's packages.
+		if ( ! class_exists( '\\PhpSpellcheck\\MisspellingFinder' ) ) {
 			Splecheh_NotificationManager::register(
 				new Splecheh_Notification(
 					'missing-php-spellchecker',
@@ -196,15 +205,6 @@ function splecheh_register_menu(): void {
 		'edit_posts',
 		'splecheh-auto-apply-list',
 		'splecheh_page_auto_apply_list'
-	);
-
-	add_submenu_page(
-		'splecheh',
-		__( 'Term Ignore List', 'splecheh' ),
-		__( 'Term Ignore List', 'splecheh' ),
-		'edit_posts',
-		'splecheh-term-ignore-list',
-		'splecheh_page_term_ignore_list'
 	);
 
 	add_submenu_page(
@@ -514,10 +514,6 @@ function splecheh_page_ignore_list(): void {
 
 function splecheh_page_auto_apply_list(): void {
 	require_once SPLECHEH_DIR . 'templates/auto-apply-list.php';
-}
-
-function splecheh_page_term_ignore_list(): void {
-	require_once SPLECHEH_DIR . 'templates/term-ignore-list.php';
 }
 
 function splecheh_page_split_test(): void {
@@ -1034,92 +1030,32 @@ function splecheh_get_details_request_context(): ?array {
 	return [ $post_id, $report ];
 }
 
+/**
+ * Sends a Splecheh_Actions result as the admin-ajax response: the array as
+ * success, a WP_Error as error with its message and HTTP status.
+ *
+ * @param array|WP_Error $result
+ */
+function splecheh_ajax_send( $result ): void {
+	if ( is_wp_error( $result ) ) {
+		$data = $result->get_error_data();
+		wp_send_json_error( $result->get_error_message(), (int) ( $data['status'] ?? 400 ) );
+	}
+
+	wp_send_json_success( $result );
+}
+
 function splecheh_ajax_fix_word(): void {
 	check_ajax_referer( 'splecheh_details', 'nonce' );
 
-	[ $post_id, $report ] = splecheh_get_details_request_context();
+	[ $post_id ] = splecheh_get_details_request_context();
 
 	$items = isset( $_POST['items'] ) ? json_decode( wp_unslash( $_POST['items'] ), true ) : null;
-	if ( ! is_array( $items ) || empty( $items ) ) {
+	if ( ! is_array( $items ) ) {
 		wp_send_json_error( __( 'Invalid request.', 'splecheh' ), 400 );
 	}
 
-	$post = get_post( $post_id );
-	if ( ! $post ) {
-		wp_send_json_error( __( 'Post not found.', 'splecheh' ), 404 );
-	}
-
-	$content   = $post->post_content;
-	$applied   = [];
-	$unapplied = [];
-
-	foreach ( $items as $item ) {
-		$index       = isset( $item['index'] ) ? absint( $item['index'] ) : -1;
-		$replacement = isset( $item['replacement'] ) ? sanitize_text_field( wp_unslash( $item['replacement'] ) ) : '';
-
-		if ( $replacement === '' || ! isset( $report['errors'][ $index ] ) || ! empty( $report['errors'][ $index ]['resolved'] ) ) {
-			continue;
-		}
-
-		$error   = $report['errors'][ $index ];
-		$updated = Splecheh_SpellCheckReport::is_whitespace_error( $error )
-			? Splecheh_SpellCheckReport::replace_whitespace_run( $content, $error['word'], $replacement )
-			: Splecheh_SpellCheckReport::replace_occurrence( $content, $error['word'], $error['excerpt'], $replacement );
-
-		// Not in the content any more (post edited since the check) — leave the issue
-		// open and report it, rather than marking a fix that never reached the post.
-		if ( $updated === null ) {
-			$unapplied[] = $index;
-			Splecheh_Logs::addLog(
-				'spellcheck',
-				"Fix not applied in post {$post_id}: text no longer found in the content",
-				[ 'word' => $error['word'] ]
-			);
-			continue;
-		}
-
-		$content           = $updated;
-		$applied[ $index ] = $replacement;
-	}
-
-	if ( ! empty( $applied ) ) {
-		wp_update_post(
-			[
-				'ID'           => $post_id,
-				'post_content' => $content,
-			]
-		);
-
-		foreach ( Splecheh_SpellCheckReport::find_unapplied_fixes( $post_id, $applied ) as $index ) {
-			unset( $applied[ $index ] );
-			$unapplied[] = $index;
-			Splecheh_Logs::addLog(
-				'spellcheck',
-				"Fix did not survive saving post {$post_id}: text missing from the stored content",
-				[ 'index' => $index ]
-			);
-		}
-	}
-
-	foreach ( $applied as $index => $replacement ) {
-		$report['errors'][ $index ]['resolved'] = true;
-		$report['errors'][ $index ]['fixed_to'] = $replacement;
-	}
-
-	$fixed = count( $applied );
-
-	if ( $fixed > 0 ) {
-		Splecheh_SpellCheckReport::update_report( $post_id, $report );
-		Splecheh_Logs::addLog( 'spellcheck', "Fixed {$fixed} word(s) in post {$post_id}", [] );
-	}
-
-	wp_send_json_success(
-		[
-			'fixed'            => $fixed,
-			'unapplied'        => array_values( $unapplied ),
-			'unresolved_count' => Splecheh_SpellCheckReport::count_unresolved( $post_id ),
-		]
-	);
+	splecheh_ajax_send( Splecheh_Actions::spell_fix( $post_id, wp_unslash( $items ) ) );
 }
 
 /**
@@ -1131,151 +1067,40 @@ function splecheh_ajax_fix_word(): void {
 function splecheh_ajax_fix_everywhere(): void {
 	check_ajax_referer( 'splecheh_details', 'nonce' );
 
-	[ $post_id, $report ] = splecheh_get_details_request_context();
+	[ $post_id ] = splecheh_get_details_request_context();
 
 	$items = isset( $_POST['items'] ) ? json_decode( wp_unslash( $_POST['items'] ), true ) : null;
-	if ( ! is_array( $items ) || empty( $items ) ) {
+	if ( ! is_array( $items ) ) {
 		wp_send_json_error( __( 'Invalid request.', 'splecheh' ), 400 );
 	}
 
-	$post = get_post( $post_id );
-	if ( ! $post ) {
-		wp_send_json_error( __( 'Post not found.', 'splecheh' ), 404 );
-	}
-
-	$language = splecheh_get_language_code( $post_id );
-	$content  = $post->post_content;
-	$fixed    = 0;
-
-	foreach ( $items as $item ) {
-		$index       = isset( $item['index'] ) ? absint( $item['index'] ) : -1;
-		$replacement = isset( $item['replacement'] ) ? sanitize_text_field( wp_unslash( $item['replacement'] ) ) : '';
-
-		if ( $replacement === '' || ! isset( $report['errors'][ $index ] ) || ! empty( $report['errors'][ $index ]['resolved'] ) ) {
-			continue;
-		}
-
-		$error = $report['errors'][ $index ];
-
-		// A whitespace run is source noise in this one post — there is no word pair
-		// worth teaching the auto-apply list. The Details page hides the button for
-		// these rows; this guards the bulk action and any hand-made request.
-		if ( Splecheh_SpellCheckReport::is_whitespace_error( $error ) ) {
-			continue;
-		}
-
-		Splecheh_AutoApplyList::add_pair( $language, $error['word'], $replacement );
-		$content = Splecheh_SpellCheckReport::replace_all_occurrences( $content, $error['word'], $replacement );
-
-		$report['errors'][ $index ]['resolved'] = true;
-		$report['errors'][ $index ]['fixed_to'] = $replacement;
-		$fixed++;
-
-		Splecheh_Logs::addAutoApplyLog(
-			sprintf( 'Added to auto-apply list and fixed in post %d: "%s" → "%s"', $post_id, $error['word'], $replacement ),
-			[ 'language' => $language ]
-		);
-	}
-
-	if ( $fixed > 0 ) {
-		wp_update_post(
-			[
-				'ID'           => $post_id,
-				'post_content' => $content,
-			]
-		);
-		Splecheh_SpellCheckReport::update_report( $post_id, $report );
-		Splecheh_Logs::addLog( 'spellcheck', "Fixed {$fixed} word(s) everywhere in post {$post_id} (auto-apply list, {$language})", [] );
-	}
-
-	wp_send_json_success(
-		[
-			'fixed'            => $fixed,
-			'unresolved_count' => Splecheh_SpellCheckReport::count_unresolved( $post_id ),
-		]
-	);
+	splecheh_ajax_send( Splecheh_Actions::spell_fix_everywhere( $post_id, wp_unslash( $items ) ) );
 }
 
 function splecheh_ajax_ignore_in_post(): void {
 	check_ajax_referer( 'splecheh_details', 'nonce' );
 
-	[ $post_id, $report ] = splecheh_get_details_request_context();
+	[ $post_id ] = splecheh_get_details_request_context();
 
 	$indices = isset( $_POST['indices'] ) ? json_decode( wp_unslash( $_POST['indices'] ), true ) : null;
-	if ( ! is_array( $indices ) || empty( $indices ) ) {
+	if ( ! is_array( $indices ) ) {
 		wp_send_json_error( __( 'Invalid request.', 'splecheh' ), 400 );
 	}
 
-	$ignored_words = (array) get_post_meta( $post_id, '_splecheh_ignored_words', true );
-	$count         = 0;
-
-	foreach ( $indices as $index ) {
-		$index = absint( $index );
-		if ( ! isset( $report['errors'][ $index ] ) || ! empty( $report['errors'][ $index ]['resolved'] ) ) {
-			continue;
-		}
-
-		$word = mb_strtolower( $report['errors'][ $index ]['word'] );
-		if ( ! in_array( $word, $ignored_words, true ) ) {
-			$ignored_words[] = $word;
-		}
-		$report['errors'][ $index ]['resolved'] = true;
-		$count++;
-	}
-
-	if ( $count > 0 ) {
-		update_post_meta( $post_id, '_splecheh_ignored_words', $ignored_words );
-		Splecheh_SpellCheckReport::update_report( $post_id, $report );
-	}
-
-	wp_send_json_success(
-		[
-			'ignored'          => $count,
-			'unresolved_count' => Splecheh_SpellCheckReport::count_unresolved( $post_id ),
-		]
-	);
+	splecheh_ajax_send( Splecheh_Actions::spell_ignore_in_post( $post_id, $indices ) );
 }
 
 function splecheh_ajax_ignore_always(): void {
 	check_ajax_referer( 'splecheh_details', 'nonce' );
 
-	[ $post_id, $report ] = splecheh_get_details_request_context();
+	[ $post_id ] = splecheh_get_details_request_context();
 
 	$indices = isset( $_POST['indices'] ) ? json_decode( wp_unslash( $_POST['indices'] ), true ) : null;
-	if ( ! is_array( $indices ) || empty( $indices ) ) {
+	if ( ! is_array( $indices ) ) {
 		wp_send_json_error( __( 'Invalid request.', 'splecheh' ), 400 );
 	}
 
-	$language = splecheh_get_language_code( $post_id );
-	$count    = 0;
-
-	foreach ( $indices as $index ) {
-		$index = absint( $index );
-		if ( ! isset( $report['errors'][ $index ] ) || ! empty( $report['errors'][ $index ]['resolved'] ) ) {
-			continue;
-		}
-
-		// Same reasoning as "Fix everywhere": a whitespace run is not a word that
-		// could be ignored language-wide.
-		if ( Splecheh_SpellCheckReport::is_whitespace_error( $report['errors'][ $index ] ) ) {
-			continue;
-		}
-
-		Splecheh_IgnoreList::add_word( $language, $report['errors'][ $index ]['word'] );
-		$report['errors'][ $index ]['resolved'] = true;
-		$count++;
-	}
-
-	if ( $count > 0 ) {
-		Splecheh_SpellCheckReport::update_report( $post_id, $report );
-	}
-
-	wp_send_json_success(
-		[
-			'ignored'          => $count,
-			'unresolved_count' => Splecheh_SpellCheckReport::count_unresolved( $post_id ),
-		]
-	);
+	splecheh_ajax_send( Splecheh_Actions::spell_ignore_always( $post_id, $indices ) );
 }
 
 function splecheh_ajax_mark_complete(): void {
@@ -1721,135 +1546,27 @@ function splecheh_refresh_spellcheck_after_interpunction_fix( int $post_id ): ar
 function splecheh_ajax_interpunction_fix(): void {
 	check_ajax_referer( 'splecheh_interpunction_details', 'nonce' );
 
-	[ $post_id, $report ] = splecheh_get_interpunction_details_request_context();
+	[ $post_id ] = splecheh_get_interpunction_details_request_context();
 
 	$items = isset( $_POST['items'] ) ? json_decode( wp_unslash( $_POST['items'] ), true ) : null;
-	if ( ! is_array( $items ) || empty( $items ) ) {
+	if ( ! is_array( $items ) ) {
 		wp_send_json_error( __( 'Invalid request.', 'splecheh' ), 400 );
 	}
 
-	$post = get_post( $post_id );
-	if ( ! $post ) {
-		wp_send_json_error( __( 'Post not found.', 'splecheh' ), 404 );
-	}
-
-	$content    = $post->post_content;
-	$applied    = [];
-	$unapplied  = [];
-	$spellcheck = [ 'ran' => false, 'issues' => 0, 'error' => '' ];
-
-	foreach ( $items as $item ) {
-		$index      = isset( $item['index'] ) ? absint( $item['index'] ) : -1;
-		$fixed_text = isset( $item['fixed'] ) ? sanitize_textarea_field( wp_unslash( $item['fixed'] ) ) : '';
-
-		if ( $fixed_text === '' || ! isset( $report['issues'][ $index ] ) || ! empty( $report['issues'][ $index ]['resolved'] ) ) {
-			continue;
-		}
-
-		$issue   = $report['issues'][ $index ];
-		$updated = Splecheh_InterpunctionReport::apply_fix( $content, $issue['original'], $fixed_text );
-
-		// The sentence isn't in the content any more (edited since the check, or broken
-		// up by inline markup). Leave the issue unresolved and tell the user, rather
-		// than reporting a fix that never reached the post.
-		if ( $updated === null ) {
-			$unapplied[] = $index;
-			Splecheh_Logs::addLog(
-				'interpunction',
-				"Fix not applied in post {$post_id}: sentence no longer found in the content",
-				[ 'original' => $issue['original'] ]
-			);
-			continue;
-		}
-
-		$content           = $updated;
-		$applied[ $index ] = $fixed_text;
-	}
-
-	if ( ! empty( $applied ) ) {
-		wp_update_post(
-			[
-				'ID'           => $post_id,
-				'post_content' => $content,
-			]
-		);
-
-		// Trust the saved post, not our own string replacement: re-read and re-split it
-		// and drop anything that didn't survive the write (kses, another plugin's
-		// content filter), so a report never claims a fix the post doesn't have.
-		foreach ( Splecheh_SpellCheckReport::find_unapplied_fixes( $post_id, $applied ) as $index ) {
-			unset( $applied[ $index ] );
-			$unapplied[] = $index;
-			Splecheh_Logs::addLog(
-				'interpunction',
-				"Fix did not survive saving post {$post_id}: text missing from the stored content",
-				[ 'index' => $index ]
-			);
-		}
-	}
-
-	foreach ( $applied as $index => $fixed_text ) {
-		$report['issues'][ $index ]['resolved'] = true;
-		$report['issues'][ $index ]['fixed']    = $fixed_text;
-	}
-
-	$fixed = count( $applied );
-
-	if ( $fixed > 0 ) {
-		Splecheh_InterpunctionReport::update_report( $post_id, $report );
-		Splecheh_Logs::addLog( 'interpunction', "Fixed {$fixed} sentence(s) in post {$post_id}", [] );
-
-		$spellcheck = splecheh_refresh_spellcheck_after_interpunction_fix( $post_id );
-	}
-
-	wp_send_json_success(
-		[
-			'fixed'            => $fixed,
-			'unapplied'        => array_values( $unapplied ),
-			'unresolved_count' => Splecheh_InterpunctionReport::count_unresolved( $post_id ),
-			'spellcheck'       => $spellcheck,
-		]
-	);
+	splecheh_ajax_send( Splecheh_Actions::interpunction_fix( $post_id, wp_unslash( $items ) ) );
 }
 
 function splecheh_ajax_interpunction_ignore_in_post(): void {
 	check_ajax_referer( 'splecheh_interpunction_details', 'nonce' );
 
-	[ $post_id, $report ] = splecheh_get_interpunction_details_request_context();
+	[ $post_id ] = splecheh_get_interpunction_details_request_context();
 
 	$indices = isset( $_POST['indices'] ) ? json_decode( wp_unslash( $_POST['indices'] ), true ) : null;
-	if ( ! is_array( $indices ) || empty( $indices ) ) {
+	if ( ! is_array( $indices ) ) {
 		wp_send_json_error( __( 'Invalid request.', 'splecheh' ), 400 );
 	}
 
-	$ignored_sentences = (array) get_post_meta( $post_id, '_splecheh_interpunction_ignored_sentences', true );
-	$count             = 0;
-
-	foreach ( $indices as $index ) {
-		$index = absint( $index );
-		if ( ! isset( $report['issues'][ $index ] ) || ! empty( $report['issues'][ $index ]['resolved'] ) ) {
-			continue;
-		}
-
-		$original = $report['issues'][ $index ]['original'];
-		if ( ! in_array( $original, $ignored_sentences, true ) ) {
-			$ignored_sentences[] = $original;
-		}
-		$report['issues'][ $index ]['resolved'] = true;
-		$count++;
-	}
-
-	if ( $count > 0 ) {
-		update_post_meta( $post_id, '_splecheh_interpunction_ignored_sentences', $ignored_sentences );
-		Splecheh_InterpunctionReport::update_report( $post_id, $report );
-	}
-
-	wp_send_json_success(
-		[
-			'ignored'          => $count,
-			'unresolved_count' => Splecheh_InterpunctionReport::count_unresolved( $post_id ),
-		]
-	);
+	splecheh_ajax_send( Splecheh_Actions::interpunction_ignore_in_post( $post_id, $indices ) );
 }
 
 function splecheh_ajax_interpunction_mark_complete(): void {
