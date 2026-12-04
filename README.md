@@ -346,7 +346,8 @@ Run `composer install` to pull in dev dependencies (PHPUnit), then `composer tes
 ## Change log
 Only the most recent release is listed here — see [CHANGELOG.md](CHANGELOG.md) for the full history.
 
-### --- 0.33.1 ---
-- **Fixed and ignored rows leave the Details table.** After a successful Fix, Fix everywhere, Ignore in post or Ignore always, `markRowResolved()` in `assets/js/details.js` (and the same function in `assets/js/interpunction-details.js`) used to leave the row in place with a "Resolved" badge, so a long list never got shorter while working through it. The row now fades out and is removed; when the last one goes, the table shows "No issues found". A row whose fix the server could not confirm (reported as unapplied, e.g. a word inside an address) stays, as before. Rows already resolved when the page is loaded are still listed.
+### --- 0.34.0 ---
+- **Suggestions are clickable.** On the Details page every aspell suggestion in the Suggestion column is now a button (`Splecheh_SpellCheckReport::render_suggestions()`): clicking one puts it into that row's Replacement field and focuses the field, so the second or third suggestion no longer has to be retyped before Fix. The suggestion currently in the field is highlighted (`aria-pressed`); the first one starts highlighted because the field is filled with it, and typing in the field moves the highlight to the suggestion it matches, or to none (`syncSuggestions()` in `assets/js/details.js`). Rows redrawn after a re-run get the same buttons, since they are built from the same markup. Resolved rows ignore the click. The few styles are inline, added by `splecheh_enqueue_details_assets()`.
+- Tests: `SpellCheckDiffHighlightTest` pins the button markup and checks the suggestion is escaped in `data-suggestion`; the unit bootstrap gained `esc_attr()` / `esc_attr__()` stubs. 219 green.
 
 > This project is maintained with the assistance of [Claude Code](https://claude.ai/code) and [CodeRabbit](https://coderabbit.ai).

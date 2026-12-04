@@ -954,8 +954,13 @@ class Splecheh_SpellCheckReport {
 	}
 
 	/**
-	 * Builds the read-only "Suggestion" column markup for one error: every suggestion for
+	 * Builds the "Suggestion" column markup for one error: every suggestion for
 	 * $word, comma-separated, with the part that differs from $word in bold.
+	 *
+	 * Each suggestion is a button: clicking it puts that suggestion into the
+	 * row's Replacement field (assets/js/details.js), so picking aspell's second
+	 * or third idea is one click rather than retyping it. The first one starts
+	 * pressed, because it is what the Replacement field is filled with.
 	 *
 	 * @param string[] $suggestions
 	 */
@@ -964,15 +969,19 @@ class Splecheh_SpellCheckReport {
 			return '';
 		}
 
-		return implode(
-			', ',
-			array_map(
-				static function ( string $suggestion ) use ( $word ): string {
-					return self::diff_highlight( $word, $suggestion );
-				},
-				$suggestions
-			)
-		);
+		$buttons = [];
+
+		foreach ( array_values( $suggestions ) as $i => $suggestion ) {
+			$buttons[] = sprintf(
+				'<button type="button" class="button-link splecheh-suggestion" data-suggestion="%1$s" aria-pressed="%2$s" title="%3$s">%4$s</button>',
+				esc_attr( $suggestion ),
+				0 === $i ? 'true' : 'false',
+				esc_attr__( 'Use as replacement', 'splecheh' ),
+				self::diff_highlight( $word, $suggestion )
+			);
+		}
+
+		return implode( ', ', $buttons );
 	}
 
 	/**

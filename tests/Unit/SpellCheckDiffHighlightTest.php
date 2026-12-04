@@ -28,7 +28,18 @@ final class SpellCheckDiffHighlightTest extends TestCase {
 	public function test_render_suggestions_joins_and_highlights_each(): void {
 		$html = \Splecheh_SpellCheckReport::render_suggestions( [ 'TAV', 'TB' ], 'TV' );
 
-		$this->assertSame( 'T<strong>A</strong>V, T<strong>B</strong>', $html );
+		$this->assertSame(
+			'<button type="button" class="button-link splecheh-suggestion" data-suggestion="TAV" aria-pressed="true" title="Use as replacement">T<strong>A</strong>V</button>, '
+			. '<button type="button" class="button-link splecheh-suggestion" data-suggestion="TB" aria-pressed="false" title="Use as replacement">T<strong>B</strong></button>',
+			$html
+		);
+	}
+
+	public function test_render_suggestions_escapes_the_value_a_click_writes_into_the_field(): void {
+		$html = \Splecheh_SpellCheckReport::render_suggestions( [ 'a"b<c' ], 'ab' );
+
+		$this->assertStringContainsString( 'data-suggestion="a&quot;b&lt;c"', $html );
+		$this->assertStringNotContainsString( 'a"b<c', $html );
 	}
 
 	public function test_render_suggestions_returns_empty_string_for_no_suggestions(): void {

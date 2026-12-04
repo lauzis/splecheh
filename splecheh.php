@@ -3,7 +3,7 @@
  * Plugin Name: Splecheh - WordPress spellcheck plugin
  * Plugin URI:  https://github.com/lauzis/splecheh
  * Description: Run spell check on all articles and post types to find spelling errors.
- * Version:     0.33.1
+ * Version:     0.34.0
  * Author:      Aivars Lauzis
  * Text Domain: splecheh
  * License:     MIT
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SPLECHEH_VERSION', '0.33.1' );
+define( 'SPLECHEH_VERSION', '0.34.0' );
 define( 'SPLECHEH_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SPLECHEH_PLUGIN_FILE', __FILE__ );
 
@@ -623,6 +623,18 @@ function splecheh_enqueue_details_assets(): void {
 		SPLECHEH_VERSION,
 		true
 	);
+	// The clickable suggestions (render_suggestions()): the one in the
+	// Replacement field is the pressed one.
+	wp_register_style( 'splecheh-details', false, [], SPLECHEH_VERSION );
+	wp_enqueue_style( 'splecheh-details' );
+	wp_add_inline_style(
+		'splecheh-details',
+		'.splecheh-suggestion{padding:0 3px;border-radius:2px;text-decoration:none}' .
+		'.splecheh-suggestion:hover,.splecheh-suggestion:focus{text-decoration:underline}' .
+		'.splecheh-suggestion[aria-pressed="true"]{background:#2271b1;color:#fff}' .
+		'.splecheh-resolved .splecheh-suggestion{pointer-events:none;color:inherit;background:none}'
+	);
+
 	wp_localize_script(
 		'splecheh-details',
 		'splechehDetails',

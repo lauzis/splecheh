@@ -28,7 +28,8 @@ final class FormatErrorsForDetailsTest extends TestCase {
 					'isWhitespace'    => false,
 					'excerpt'         => 'This has a <strong>bolld</strong> typo in it.',
 					'suggestion'      => 'bold',
-					'suggestionsHtml' => 'bold, b<strong>a</strong>ld',
+					// The markup itself is pinned in SpellCheckDiffHighlightTest.
+					'suggestionsHtml' => \Splecheh_SpellCheckReport::render_suggestions( [ 'bold', 'bald' ], 'bolld' ),
 					'resolved'        => false,
 				],
 			],

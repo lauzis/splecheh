@@ -271,10 +271,38 @@
 			});
 		}
 
+		// Marks the suggestion that matches the row's Replacement field, if any.
+		function syncSuggestions(row) {
+			var input = row.querySelector('.splecheh-replacement');
+			if (!input) return;
+			row.querySelectorAll('.splecheh-suggestion').forEach(function (btn) {
+				btn.setAttribute('aria-pressed', btn.getAttribute('data-suggestion') === input.value ? 'true' : 'false');
+			});
+		}
+
+		// Typing a replacement by hand moves the highlight to whichever
+		// suggestion it now matches, or to none.
+		table.addEventListener('input', function (e) {
+			if (e.target.classList.contains('splecheh-replacement')) {
+				syncSuggestions(e.target.closest('tr'));
+			}
+		});
+
 		// Row-level actions.
 		table.addEventListener('click', function (e) {
 			var row = e.target.closest('tr');
 			if (!row) return;
+
+			var suggestion = e.target.closest('.splecheh-suggestion');
+			if (suggestion) {
+				var input = row.querySelector('.splecheh-replacement');
+				// A resolved row's field is disabled: nothing left to replace.
+				if (!input || input.disabled) return;
+				input.value = suggestion.getAttribute('data-suggestion');
+				syncSuggestions(row);
+				input.focus();
+				return;
+			}
 
 			if (e.target.closest('.splecheh-fix-everywhere')) {
 				applyFix([row], 'splecheh_fix_everywhere', e.target.closest('.splecheh-fix-everywhere'));
