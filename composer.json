@@ -13,7 +13,7 @@
         "php": ">=8.0",
         "htmlburger/carbon-fields": "^3.6",
         "tigitz/php-spellchecker": "^0.8.0",
-        "lauzis/wp-plugin-packages": "^1.16"
+        "lauzis/wp-plugin-packages": "^1.17"
     },
     "config": {
         "optimize-autoloader": true
@@ -22,6 +22,13 @@
         "phpunit/phpunit": "^13.2"
     },
     "scripts": {
-        "test": "phpunit"
+        "test": [
+            "@putenv LANG_BACKEND=none",
+            "phpunit",
+            "@putenv LANG_BACKEND=wpml",
+            "phpunit",
+            "@putenv LANG_BACKEND=polylang",
+            "phpunit"
+        ]
     }
 }

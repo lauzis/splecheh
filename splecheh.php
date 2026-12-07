@@ -3,7 +3,7 @@
  * Plugin Name: Splecheh - WordPress spellcheck plugin
  * Plugin URI:  https://github.com/lauzis/splecheh
  * Description: Run spell check on all articles and post types to find spelling errors.
- * Version:     0.34.1
+ * Version:     0.34.2
  * Author:      Aivars Lauzis
  * Text Domain: splecheh
  * License:     MIT
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SPLECHEH_VERSION', '0.34.1' );
+define( 'SPLECHEH_VERSION', '0.34.2' );
 define( 'SPLECHEH_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SPLECHEH_PLUGIN_FILE', __FILE__ );
 
@@ -46,6 +46,7 @@ require_once SPLECHEH_DIR . 'classes/AutoApplyList.php';
 require_once SPLECHEH_DIR . 'classes/AdminForms.php';
 require_once SPLECHEH_DIR . 'classes/ContentSplitter.php';
 require_once SPLECHEH_DIR . 'classes/SpellCheckReport.php';
+require_once SPLECHEH_DIR . 'classes/PostLanguage.php';
 require_once SPLECHEH_DIR . 'classes/SplechehCron.php';
 require_once SPLECHEH_DIR . 'classes/InterpunctionBackend.php';
 require_once SPLECHEH_DIR . 'classes/InterpunctionReport.php';
@@ -555,25 +556,11 @@ function splecheh_render_dashboard_widget(): void {
 }
 
 /**
- * Returns the language code for a post: Polylang, then WPML, then the plugin's Settings language
- * (falling back to the WordPress site locale).
+ * Returns the language code for a post: the translation plugin's (Polylang or
+ * WPML), then the plugin's Settings language (falling back to the site locale).
  */
 function splecheh_get_language_code( int $post_id ): string {
-	if ( function_exists( 'pll_get_post_language' ) ) {
-		$lang = pll_get_post_language( $post_id );
-		if ( ! empty( $lang ) ) {
-			return (string) $lang;
-		}
-	}
-
-	if ( defined( 'ICL_SITEPRESS_VERSION' ) ) {
-		$lang_info = apply_filters( 'wpml_post_language_details', null, $post_id );
-		if ( is_array( $lang_info ) && ! empty( $lang_info['language_code'] ) ) {
-			return (string) $lang_info['language_code'];
-		}
-	}
-
-	return Splecheh_SpellCheckReport::get_language();
+	return Splecheh_PostLanguage::code( $post_id );
 }
 
 function splecheh_enqueue_spellcheck_assets( string $hook ): void {

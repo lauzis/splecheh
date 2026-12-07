@@ -2,6 +2,10 @@
 
 Every release, newest first. The README repeats only the most recent entry.
 
+## --- 0.34.2 ---
+- **Works the same with Polylang as with WPML.** A post's language now comes from the shared `Lauzis\WpPackages\I18n\Language` (wp-plugin-packages 1.17), through the new `Splecheh_PostLanguage::code()`, which `splecheh_get_language_code()` now calls: the translation plugin's language for the post, else the Settings language, else the site locale, as before. Never the language being viewed, so a check run from an English admin screen, REST or the MCP still uses the post's own language.
+- Tests: `composer test` runs the suite three times, with the package's fake WPML, fake Polylang and neither (`LANG_BACKEND`); the unit bootstrap's filter stubs pass a hook's extra arguments and gained `has_filter()`, `add_action()` and `do_action()`. New `PostLanguageTest`. 223 green with each.
+
 ## --- 0.34.1 ---
 - **Adding to the Ignore List or Auto-Apply List no longer leaves a blank page.** The add and remove forms of those two pages, and Clear All on the Logs page, were handled inside the page templates, after WordPress had already printed the admin header, so the redirect after saving could not be sent and the page stopped empty (the word was saved). They are now handled on `admin_init` by the new `Splecheh_AdminForms` (`classes/AdminForms.php`), before any output. Afterwards the editor is back on the same list with a notice: `"word" added.`, `"word" removed.`, `Nothing added: fill in every field.` or `All log files deleted.`
 

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "18c29b162a7256cba266d5e172a4c6e5",
+    "content-hash": "5578fdccfb7b8174cd6615f49d4b151b",
     "packages": [
         {
             "name": "htmlburger/carbon-fields",
@@ -148,16 +148,16 @@
         },
         {
             "name": "lauzis/wp-plugin-packages",
-            "version": "v1.16.0",
+            "version": "v1.17.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/lauzis/wp-plugin-packages.git",
-                "reference": "8af2c55da095fdb844daf7bff7223e566593e1dd"
+                "reference": "07acdd65c9d21c3b5fd05dc9efd816352b2e5bec"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/lauzis/wp-plugin-packages/zipball/8af2c55da095fdb844daf7bff7223e566593e1dd",
-                "reference": "8af2c55da095fdb844daf7bff7223e566593e1dd",
+                "url": "https://api.github.com/repos/lauzis/wp-plugin-packages/zipball/07acdd65c9d21c3b5fd05dc9efd816352b2e5bec",
+                "reference": "07acdd65c9d21c3b5fd05dc9efd816352b2e5bec",
                 "shasum": ""
             },
             "require": {
@@ -166,7 +166,13 @@
             "type": "library",
             "scripts": {
                 "test": [
-                    "php tests/run.php"
+                    "php tests/run.php",
+                    "@putenv LANG_BACKEND=none",
+                    "php tests/language.php",
+                    "@putenv LANG_BACKEND=wpml",
+                    "php tests/language.php",
+                    "@putenv LANG_BACKEND=polylang",
+                    "php tests/language.php"
                 ]
             },
             "license": [
@@ -174,10 +180,10 @@
             ],
             "description": "Shared components for the lauzis WordPress plugins: file logging, admin notices and toasts, behind a single version gate.",
             "support": {
-                "source": "https://github.com/lauzis/wp-plugin-packages/tree/v1.16.0",
+                "source": "https://github.com/lauzis/wp-plugin-packages/tree/v1.17.0",
                 "issues": "https://github.com/lauzis/wp-plugin-packages/issues"
             },
-            "time": "2026-08-18T18:08:42+00:00"
+            "time": "2026-12-07T19:59:29+00:00"
         },
         {
             "name": "nyholm/psr7",

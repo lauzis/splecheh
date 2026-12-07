@@ -213,9 +213,21 @@ if ( ! function_exists( 'get_locale' ) ) {
 }
 
 if ( ! function_exists( 'add_filter' ) ) {
-	function add_filter( string $tag, callable $callback ): bool {
-		$GLOBALS['__splecheh_test_filters'][ $tag ][] = $callback;
+	function add_filter( string $tag, callable $callback, int $priority = 10, int $accepted_args = 1 ): bool {
+		$GLOBALS['__splecheh_test_filters'][ $tag ][] = [ $callback, $accepted_args ];
 		return true;
+	}
+}
+
+if ( ! function_exists( 'add_action' ) ) {
+	function add_action( string $tag, callable $callback, int $priority = 10, int $accepted_args = 1 ): bool {
+		return add_filter( $tag, $callback, $priority, $accepted_args );
+	}
+}
+
+if ( ! function_exists( 'has_filter' ) ) {
+	function has_filter( string $tag, $callback = false ): bool {
+		return ! empty( $GLOBALS['__splecheh_test_filters'][ $tag ] );
 	}
 }
 
@@ -227,18 +239,35 @@ if ( ! function_exists( 'remove_all_filters' ) ) {
 }
 
 if ( ! function_exists( 'apply_filters' ) ) {
-	function apply_filters( string $tag, $value ) {
-		foreach ( $GLOBALS['__splecheh_test_filters'][ $tag ] ?? [] as $callback ) {
-			$value = $callback( $value );
+	function apply_filters( string $tag, $value, ...$args ) {
+		foreach ( $GLOBALS['__splecheh_test_filters'][ $tag ] ?? [] as [ $callback, $count ] ) {
+			$value = $callback( ...array_slice( array_merge( [ $value ], $args ), 0, max( 1, $count ) ) );
 		}
 		return $value;
 	}
 }
+
+if ( ! function_exists( 'do_action' ) ) {
+	function do_action( string $tag, ...$args ): void {
+		foreach ( $GLOBALS['__splecheh_test_filters'][ $tag ] ?? [] as [ $callback, $count ] ) {
+			$callback( ...array_slice( $args, 0, $count ) );
+		}
+	}
+}
+
+// The shared library loads on plugins_loaded, which never fires here.
+WpPackages_Registry::boot();
+
+// Translation plugin for this run: LANG_BACKEND=wpml|polylang|none (composer test runs each).
+require dirname( __DIR__ ) . '/vendor/lauzis/wp-plugin-packages/testing/load.php';
+\Lauzis\WpPackages\Testing\load_language_backend( getenv( 'LANG_BACKEND' ) ?: 'none' );
+require dirname( __DIR__ ) . '/vendor/lauzis/wp-plugin-packages/testing/wp-functions.php';
 
 require_once dirname( __DIR__ ) . '/classes/IgnoreList.php';
 require_once dirname( __DIR__ ) . '/classes/Logs.php';
 require_once dirname( __DIR__ ) . '/classes/AutoApplyList.php';
 require_once dirname( __DIR__ ) . '/classes/ContentSplitter.php';
 require_once dirname( __DIR__ ) . '/classes/SpellCheckReport.php';
+require_once dirname( __DIR__ ) . '/classes/PostLanguage.php';
 require_once dirname( __DIR__ ) . '/classes/InterpunctionReport.php';
 require_once dirname( __DIR__ ) . '/classes/InterpunctionBackend.php';
