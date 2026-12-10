@@ -1052,7 +1052,54 @@ class Splecheh_SpellCheckReport {
 			];
 		}
 
-		return $errors;
+		return self::accept_latvian_debitive( $errors, $language, $checker );
+	}
+
+	/**
+	 * Drops Latvian debitive forms the wordlist lacks ("jāsadarbojas").
+	 *
+	 * The debitive is "jā" in front of the 3rd person present ("sadarbojas"),
+	 * so any verb has one. The aspell-lv wordlist knows many of them but not
+	 * all, and every one it misses was reported as a misspelling. A word that
+	 * starts with "jā" is accepted when the rest of it is a word the checker
+	 * knows. All such rests are checked in one call.
+	 *
+	 * @param array<int, array{word: string}>                  $errors
+	 * @param \PhpSpellcheck\Spellchecker\SpellcheckerInterface $checker
+	 * @return array
+	 */
+	private static function accept_latvian_debitive( array $errors, string $language, $checker ): array {
+		if ( 'lv' !== strtolower( substr( $language, 0, 2 ) ) ) {
+			return $errors;
+		}
+
+		$rests = [];
+		foreach ( $errors as $error ) {
+			$word = $error['word'];
+			if ( 'jā' === mb_strtolower( mb_substr( $word, 0, 2 ) ) && mb_strlen( $word ) > 4 ) {
+				$rests[ $word ] = mb_substr( $word, 2 );
+			}
+		}
+
+		if ( ! $rests ) {
+			return $errors;
+		}
+
+		try {
+			$unknown = [];
+			foreach ( $checker->check( implode( "\n", array_unique( $rests ) ), [ $language ], [] ) as $m ) {
+				$unknown[ $m->getWord() ] = true;
+			}
+		} catch ( \Throwable $e ) {
+			return $errors;
+		}
+
+		return array_values(
+			array_filter(
+				$errors,
+				static fn( $error ) => ! isset( $rests[ $error['word'] ] ) || isset( $unknown[ $rests[ $error['word'] ] ] )
+			)
+		);
 	}
 
 	/**
