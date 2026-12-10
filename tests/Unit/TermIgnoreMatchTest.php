@@ -63,4 +63,36 @@ final class TermIgnoreMatchTest extends TestCase {
 			\Splecheh_SpellCheckReport::is_term_ignored( 'Steam', 'Steam Deck', [] )
 		);
 	}
+
+	/**
+	 * Terms with punctuation were never matched before 0.35.1 (\b…\b next to
+	 * ":" or "&" cannot match), so their words stayed flagged.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'punctuated_terms' )]
+	public function test_terms_with_punctuation( string $word, string $sentence, string $term ): void {
+		$this->assertTrue( \Splecheh_SpellCheckReport::is_term_ignored( $word, $sentence, [ $term ] ) );
+	}
+
+	public static function punctuated_terms(): array {
+		return [
+			'colon'                => [ 'Battlegrounds', 'Spēle Transformers: Battlegrounds ir laba.', 'transformers: battlegrounds' ],
+			'word before a colon'  => [ 'Transformers', 'Spēle Transformers: Battlegrounds ir laba.', 'transformers: battlegrounds' ],
+			'number and colon'     => [ 'Heroes', 'LEGO Batman 2: DC Super Heroes ir jautra.', 'lego batman 2: dc super heroes' ],
+			'ampersand'            => [ 'Sonic', 'Sonic & All-Stars Racing Transformed Collection', 'sonic & all-stars racing transformed collection' ],
+			'apostrophe'           => [ "Shredder's", "Teenage Mutant Ninja Turtles: Shredder's Revenge", "teenage mutant ninja turtles: shredder's revenge" ],
+			'curly apostrophe'     => [ "Shredder\u{2019}s", "Teenage Mutant Ninja Turtles: Shredder\u{2019}s Revenge", "teenage mutant ninja turtles: shredder's revenge" ],
+			'non-ASCII letters'    => [ 'Rožkalni', 'Atbalstām Camphill Rožkalni kopienu.', 'camphill rožkalni' ],
+			'dot, no space'        => [ 'lv', 'Apmeklē gudlenieks.lv šodien', 'gudlenieks.lv' ],
+			'word before the dot'  => [ 'Gudlenieks', 'Apmeklē gudlenieks.lv šodien', 'gudlenieks.lv' ],
+			'hyphen, no space'     => [ 'Box', 'Spēlē uz X-Box konsoles', 'x-box' ],
+			'punctuation missing'  => [ 'Battlegrounds', 'Transformers Battlegrounds', 'transformers: battlegrounds' ],
+		];
+	}
+
+	public function test_partial_punctuated_term_still_flagged(): void {
+		$this->assertFalse(
+			\Splecheh_SpellCheckReport::is_term_ignored( 'Heroes', 'DC Super Heroes bez Lego', [ 'lego batman 2: dc super heroes' ] )
+		);
+	}
 }
+
