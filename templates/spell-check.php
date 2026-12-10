@@ -11,6 +11,7 @@ $table->prepare_items();
 ?>
 <div class="wrap">
 	<h1><?php esc_html_e( 'Spell Check', 'splecheh' ); ?></h1>
+	<?php Splecheh_AdminForms::render_notice(); ?>
 
 	<?php if ( Splecheh_Cron::is_enabled() ) :
 		$summary = Splecheh_Cron::get_summary();
@@ -59,6 +60,12 @@ $table->prepare_items();
 		<span id="splecheh-run-now-spinner" class="spinner" style="float:none;vertical-align:middle;display:none;margin:0;"></span>
 	</div>
 	<?php endif; ?>
+
+	<?php
+	$splecheh_ignore_language = Splecheh_PostLanguage::for_admin_list();
+	$splecheh_ignore_compact  = true;
+	include SPLECHEH_DIR . 'templates/partials/ignore-form.php';
+	?>
 
 	<div id="splecheh-check-message" style="display:none;" class="notice is-dismissible"><p></p></div>
 

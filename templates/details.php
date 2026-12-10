@@ -32,6 +32,14 @@ $fix_everywhere_label = $language !== ''
 	</h1>
 
 	<p><a href="<?php echo esc_url( (string) get_edit_post_link( $post_id ) ); ?>"><?php esc_html_e( 'Edit Post', 'splecheh' ); ?></a></p>
+	<?php Splecheh_AdminForms::render_notice(); ?>
+
+	<?php
+	// The article's own language first.
+	$splecheh_ignore_language = $language;
+	$splecheh_ignore_compact  = true;
+	include SPLECHEH_DIR . 'templates/partials/ignore-form.php';
+	?>
 
 	<?php if ( ! $report ) : ?>
 		<p><?php esc_html_e( 'No spell check report found for this post yet.', 'splecheh' ); ?></p>

@@ -46,4 +46,29 @@ class PostLanguageTest extends TestCase {
 
 		$this->assertSame( 'en', Splecheh_PostLanguage::code( 0 ) );
 	}
+
+	public function test_the_admin_filter_language_is_preselected(): void {
+		// The editor picked Russian in the admin's language filter.
+		F::$current = 'ru';
+
+		$this->assertSame( $this->multilingual ? 'ru' : '', Splecheh_PostLanguage::admin_filter() );
+		$this->assertSame( $this->multilingual ? 'ru' : 'en', Splecheh_PostLanguage::for_admin_list() );
+	}
+
+	public function test_all_languages_shown_uses_the_settings_language(): void {
+		F::$current = null;
+
+		$this->assertSame( '', Splecheh_PostLanguage::admin_filter() );
+		$this->assertSame( 'en', Splecheh_PostLanguage::for_admin_list() );
+	}
+
+	public function test_the_language_choices(): void {
+		$choices = Splecheh_PostLanguage::choices();
+
+		if ( $this->multilingual ) {
+			$this->assertSame( [ 'lv', 'en', 'ru' ], array_keys( $choices ) );
+		} else {
+			$this->assertArrayHasKey( 'en', $choices );
+		}
+	}
 }
