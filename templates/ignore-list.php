@@ -9,7 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 $ignore_list = Splecheh_IgnoreList::get_all();
 ksort( $ignore_list );
 
-$default_language = function_exists( 'splecheh_get_language_code' ) ? splecheh_get_language_code( 0 ) : Splecheh_SpellCheckReport::get_language();
+// The language picked in the admin's language filter, else the Settings language.
+$splecheh_ignore_language = Splecheh_PostLanguage::for_admin_list();
 ?>
 <div class="wrap">
 	<h1><?php esc_html_e( 'Ignore List', 'splecheh' ); ?></h1>
@@ -21,20 +22,7 @@ $default_language = function_exists( 'splecheh_get_language_code' ) ? splecheh_g
 	</ul>
 
 	<h2><?php esc_html_e( 'Add a word or phrase', 'splecheh' ); ?></h2>
-	<form method="post">
-		<?php wp_nonce_field( 'splecheh_add_ignored' ); ?>
-		<label>
-			<?php esc_html_e( 'Language code', 'splecheh' ); ?>
-			<input type="text" name="language" value="<?php echo esc_attr( $default_language ); ?>" size="6" required>
-		</label>
-		<label>
-			<?php esc_html_e( 'Word or phrase', 'splecheh' ); ?>
-			<input type="text" name="word" value="" size="40" placeholder="Steam Deck" required>
-		</label>
-		<button type="submit" name="splecheh_add_ignored" value="1" class="button button-primary">
-			<?php esc_html_e( 'Add', 'splecheh' ); ?>
-		</button>
-	</form>
+	<?php include SPLECHEH_DIR . 'templates/partials/ignore-form.php'; ?>
 
 	<?php if ( empty( $ignore_list ) ) : ?>
 		<p><?php esc_html_e( 'No words or phrases have been ignored yet.', 'splecheh' ); ?></p>
