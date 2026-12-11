@@ -29,7 +29,7 @@ final class WordListSpellchecker implements SpellcheckerInterface {
 	}
 
 	public function getSupportedLanguages(): iterable {
-		return [ 'lv', 'lv_LV', 'en' ];
+		return [ 'lv', 'lv_LV', 'en', 'ru' ];
 	}
 }
 

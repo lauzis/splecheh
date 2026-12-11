@@ -1067,7 +1067,67 @@ class Splecheh_SpellCheckReport {
 			];
 		}
 
-		return self::accept_latvian_debitive( $errors, $language, $checker );
+		$errors = self::accept_latvian_debitive( $errors, $language, $checker );
+		return self::accept_hyphenated_compounds( $errors, $language, $checker );
+	}
+
+	/**
+	 * Drops hyphenated words whose every part is a known word ("что-то",
+	 * "черно-белый", "по-разному").
+	 *
+	 * The Russian checker keeps a hyphenated word whole, and its wordlist lacks
+	 * most of them, so every "что-то" was reported. A word with a hyphen is
+	 * accepted when each part is a word the checker knows; a typo in any part
+	 * is still reported. All parts are checked in one call.
+	 *
+	 * @param array<int, array{word: string}>                  $errors
+	 * @param \PhpSpellcheck\Spellchecker\SpellcheckerInterface $checker
+	 * @return array
+	 */
+	private static function accept_hyphenated_compounds( array $errors, string $language, $checker ): array {
+		$parts = [];
+		foreach ( $errors as $error ) {
+			$word = $error['word'];
+			if ( false === strpos( $word, '-' ) ) {
+				continue;
+			}
+			$pieces = explode( '-', $word );
+			if ( in_array( '', $pieces, true ) ) {
+				continue;
+			}
+			$parts[ $word ] = $pieces;
+		}
+
+		if ( ! $parts ) {
+			return $errors;
+		}
+
+		try {
+			$unknown = [];
+			$all     = array_unique( array_merge( ...array_values( $parts ) ) );
+			foreach ( $checker->check( implode( "\n", $all ), [ $language ], [] ) as $m ) {
+				$unknown[ $m->getWord() ] = true;
+			}
+		} catch ( \Throwable $e ) {
+			return $errors;
+		}
+
+		return array_values(
+			array_filter(
+				$errors,
+				static function ( $error ) use ( $parts, $unknown ) {
+					if ( ! isset( $parts[ $error['word'] ] ) ) {
+						return true;
+					}
+					foreach ( $parts[ $error['word'] ] as $piece ) {
+						if ( isset( $unknown[ $piece ] ) ) {
+							return true;
+						}
+					}
+					return false;
+				}
+			)
+		);
 	}
 
 	/**
