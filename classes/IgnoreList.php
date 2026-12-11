@@ -11,7 +11,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * - a phrase ("steam deck") stops its words being flagged where the whole phrase
  *   is in the sentence. Aspell checks one word at a time, so it flags "Steam" and
  *   "Deck" separately; "Deck" elsewhere is still flagged
- *   (see Splecheh_SpellCheckReport::is_term_ignored()).
+ *   (see Splecheh_SpellCheckReport::is_term_ignored()). Punctuation in a phrase
+ *   does not matter ("Transformers: Battlegrounds"), and an entry without a
+ *   space but made of two words ("gudlenieks.lv", "x-box") works as a phrase.
  *
  * Entries are stored lowercased with whitespace collapsed. Before 0.32.0 phrases
  * lived in a separate "Term Ignore List" option; migrate_terms() moves them here.

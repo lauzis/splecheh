@@ -468,7 +468,10 @@ class Splecheh_SpellCheckReport {
 	private static function filter_ignored_words( int $post_id, array $errors, string $language ): array {
 		$post_ignored   = (array) get_post_meta( $post_id, '_splecheh_ignored_words', true );
 		$global_ignored = Splecheh_IgnoreList::get_words( $language );
-		$ignored        = array_map( 'mb_strtolower', array_merge( $post_ignored, $global_ignored ) );
+		$ignored        = array_map(
+			static fn( $w ): string => self::normalize_apostrophes( mb_strtolower( (string) $w ) ),
+			array_merge( $post_ignored, $global_ignored )
+		);
 
 		if ( empty( $ignored ) ) {
 			return $errors;
@@ -478,7 +481,7 @@ class Splecheh_SpellCheckReport {
 			array_filter(
 				$errors,
 				function ( $error ) use ( $ignored ) {
-					return ! in_array( mb_strtolower( $error['word'] ), $ignored, true );
+					return ! in_array( self::normalize_apostrophes( mb_strtolower( (string) $error['word'] ) ), $ignored, true );
 				}
 			)
 		);
@@ -486,7 +489,8 @@ class Splecheh_SpellCheckReport {
 
 	/**
 	 * Drops errors that are part of a phrase on the language's ignore list
-	 * (e.g. "Steam Deck", "Lego Batman"). Aspell flags each word of such a term
+	 * (e.g. "Steam Deck", "Lego Batman", or one written without a space such as
+	 * "gudlenieks.lv" or "x-box"). Aspell flags each word of such a term
 	 * separately ("Steam", "Deck"); an error is dropped when the flagged word is one
 	 * of a listed term's words AND the word's sentence (the report excerpt) contains
 	 * every word of that term. Partial appearances of a term are still flagged.
@@ -498,7 +502,11 @@ class Splecheh_SpellCheckReport {
 	 * @return array[]
 	 */
 	private static function filter_term_ignored( array $errors, string $language ): array {
-		$terms = Splecheh_IgnoreList::get_terms( $language );
+		// Every entry, not only those with a space: aspell splits "gudlenieks.lv"
+		// and "x-box" into "Gudlenieks" + "lv" and "Box", which the whole-entry
+		// match in filter_ignored_words() cannot catch. is_term_ignored() skips
+		// the entries that are a single word.
+		$terms = Splecheh_IgnoreList::get_entries( $language );
 		if ( empty( $terms ) ) {
 			return $errors;
 		}
@@ -515,41 +523,41 @@ class Splecheh_SpellCheckReport {
 
 	/**
 	 * Whether a flagged word in a given sentence should be suppressed by one of the
-	 * listed terms: the word must be a whole-word part of the term, and the sentence
-	 * must contain every word of that term (whole-word, case-insensitive) so that a
-	 * partial term (only "Steam", not "Steam Deck") is still flagged.
+	 * listed terms: the word must be one of the term's words, and the sentence
+	 * must contain every word of that term (case-insensitive) so that a partial
+	 * term (only "Steam", not "Steam Deck") is still flagged.
+	 *
+	 * Words, not raw text, are compared (word_tokens()): punctuation in a term
+	 * ("Transformers: Battlegrounds", "Sonic & All-Stars", "LEGO Batman 2: DC
+	 * Super Heroes") is not a word to find, and a curly apostrophe matches a
+	 * straight one. Until 0.35.1 each term word was matched with \b…\b, which
+	 * never matches next to ":" or "&", so such terms ignored nothing.
 	 *
 	 * @param string[] $terms
 	 */
 	public static function is_term_ignored( string $word, string $sentence, array $terms ): bool {
-		$word = trim( $word );
-		if ( $word === '' ) {
+		$word_tokens = self::word_tokens( $word );
+		if ( ! $word_tokens ) {
 			return false;
 		}
 
+		$sentence_tokens = null;
+
 		foreach ( $terms as $term ) {
-			$term_words = preg_split( '/\s+/u', trim( (string) $term ) ) ?: [];
-			$term_words = array_values( array_filter( $term_words, static fn( $w ) => $w !== '' ) );
-			if ( count( $term_words ) < 2 ) {
+			$term_tokens = self::word_tokens( (string) $term );
+			if ( count( $term_tokens ) < 2 ) {
 				// A single word is ignored everywhere by filter_ignored_words().
 				continue;
 			}
 
 			// The flagged word must itself be one of the term's words.
-			if ( ! self::contains_whole_word( $term, $word ) ) {
+			if ( array_diff( $word_tokens, $term_tokens ) ) {
 				continue;
 			}
 
-			// Every word of the term must appear in the sentence for it to count as complete.
-			$complete = true;
-			foreach ( $term_words as $term_word ) {
-				if ( ! self::contains_whole_word( $sentence, $term_word ) ) {
-					$complete = false;
-					break;
-				}
-			}
-
-			if ( $complete ) {
+			// Every word of the term must be in the sentence for it to count as complete.
+			$sentence_tokens ??= self::word_tokens( $sentence );
+			if ( ! array_diff( $term_tokens, $sentence_tokens ) ) {
 				return true;
 			}
 		}
@@ -558,14 +566,21 @@ class Splecheh_SpellCheckReport {
 	}
 
 	/**
-	 * Whether $needle appears as a whole word (case-insensitive) in $haystack, using
-	 * the same word-boundary matching as the highlighting/replacement logic elsewhere.
+	 * The words of a text, lowercased: runs of letters and digits, with an
+	 * apostrophe kept inside a word ("shredder's"; ’ and ʼ count as ').
+	 *
+	 * @return string[]
 	 */
-	private static function contains_whole_word( string $haystack, string $needle ): bool {
-		if ( $needle === '' ) {
-			return false;
-		}
-		return preg_match( '/\b' . preg_quote( $needle, '/' ) . '\b/ui', $haystack ) === 1;
+	public static function word_tokens( string $text ): array {
+		$text = self::normalize_apostrophes( mb_strtolower( $text ) );
+		preg_match_all( "/[\\p{L}\\p{M}\\p{N}]+(?:'[\\p{L}\\p{M}\\p{N}]+)*/u", $text, $m );
+
+		return array_values( array_unique( $m[0] ) );
+	}
+
+	/** Curly and modifier apostrophes as a straight one. */
+	public static function normalize_apostrophes( string $text ): string {
+		return str_replace( [ "\u{2019}", "\u{2018}", "\u{02BC}" ], "'", $text );
 	}
 
 	/**
@@ -1052,7 +1067,67 @@ class Splecheh_SpellCheckReport {
 			];
 		}
 
-		return self::accept_latvian_debitive( $errors, $language, $checker );
+		$errors = self::accept_latvian_debitive( $errors, $language, $checker );
+		return self::accept_hyphenated_compounds( $errors, $language, $checker );
+	}
+
+	/**
+	 * Drops hyphenated words whose every part is a known word ("что-то",
+	 * "черно-белый", "по-разному").
+	 *
+	 * The Russian checker keeps a hyphenated word whole, and its wordlist lacks
+	 * most of them, so every "что-то" was reported. A word with a hyphen is
+	 * accepted when each part is a word the checker knows; a typo in any part
+	 * is still reported. All parts are checked in one call.
+	 *
+	 * @param array<int, array{word: string}>                  $errors
+	 * @param \PhpSpellcheck\Spellchecker\SpellcheckerInterface $checker
+	 * @return array
+	 */
+	private static function accept_hyphenated_compounds( array $errors, string $language, $checker ): array {
+		$parts = [];
+		foreach ( $errors as $error ) {
+			$word = $error['word'];
+			if ( false === strpos( $word, '-' ) ) {
+				continue;
+			}
+			$pieces = explode( '-', $word );
+			if ( in_array( '', $pieces, true ) ) {
+				continue;
+			}
+			$parts[ $word ] = $pieces;
+		}
+
+		if ( ! $parts ) {
+			return $errors;
+		}
+
+		try {
+			$unknown = [];
+			$all     = array_unique( array_merge( ...array_values( $parts ) ) );
+			foreach ( $checker->check( implode( "\n", $all ), [ $language ], [] ) as $m ) {
+				$unknown[ $m->getWord() ] = true;
+			}
+		} catch ( \Throwable $e ) {
+			return $errors;
+		}
+
+		return array_values(
+			array_filter(
+				$errors,
+				static function ( $error ) use ( $parts, $unknown ) {
+					if ( ! isset( $parts[ $error['word'] ] ) ) {
+						return true;
+					}
+					foreach ( $parts[ $error['word'] ] as $piece ) {
+						if ( isset( $unknown[ $piece ] ) ) {
+							return true;
+						}
+					}
+					return false;
+				}
+			)
+		);
 	}
 
 	/**
